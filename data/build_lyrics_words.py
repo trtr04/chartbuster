@@ -11,7 +11,7 @@ Lyrics come from two places:
 Lyrics are copyrighted, so they stay on the computer that runs this: LRCLIB answers
 are cached in lyrics_cache/ (git-ignored) and the files we share hold only word counts.
 
-The work can be split between people: the 1,035 artists are dealt into N parts like
+The work can be split between people: the profile artists are dealt into N parts like
 cards (artist 1 -> part 1, artist 2 -> part 2, ...), so every part has a similar mix.
 
 Usage (Python 3.8+, nothing to install):
@@ -46,7 +46,7 @@ import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PROFILES = os.path.join(ROOT, "artist-profiles.html")
+PROFILES = os.path.join(ROOT, "data", "artist_profiles.js")
 CACHE = os.path.join(ROOT, "lyrics_cache")
 PARTS = os.path.join(ROOT, "data", "lyrics_parts")
 OUT = os.path.join(ROOT, "data", "lyrics_words.js")
@@ -73,9 +73,9 @@ def song_key(title):
 # ---------- inputs ----------
 
 def profile_artists():
-    html = open(PROFILES, encoding="utf-8").read()
-    start = html.index("const D=") + len("const D=")
-    return sorted(json.loads(html[start:html.index(",A=D.A", start)])["art"])
+    """Artists with a profile page, from data/artist_profiles.js (data/build_artist_profiles.py)."""
+    js = open(PROFILES, encoding="utf-8").read()
+    return sorted(json.loads(js[js.index("{"):js.rindex("}") + 1])["art"])
 
 
 def my_artists(part, of):

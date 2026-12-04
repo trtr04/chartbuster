@@ -1,8 +1,8 @@
 # Lyrics word cloud: how to build the data (split across the team)
 
-The **"In their lyrics"** word cloud on the Artist profiles page needs word counts from song lyrics for 1,035 artists.
-Downloading the lyrics means about 15,000 lookups on [LRCLIB](https://lrclib.net), a free lyrics service. On one computer
-that takes 35–40 minutes, so we split it into **4 parts**: each person runs one part (about 10 minutes), shares one small
+The **"In their lyrics"** word cloud on the Artist profiles page needs word counts from song lyrics for 2,218 artists (every artist with a profile).
+Downloading the lyrics means about 30,000 lookups on [LRCLIB](https://lrclib.net), a free lyrics service. On one computer
+that takes about 75–80 minutes, so we split it into **4 parts**: each person runs one part (about 20 minutes), shares one small
 file, and one person merges them.
 
 Everything here is free:
@@ -27,11 +27,14 @@ which git ignores) and the file you share contains **only word counts**. Don't c
 | 3 | |
 | 4 | |
 
-Every part has a similar mix of artists, so each takes about the same time (about 3,760 songs and 10–12 minutes each).
+Every part has a similar mix of artists, so each takes about the same time (about 7,500 songs and 20 minutes each).
 
 ---
 
 ## Steps for each person
+
+> **Already started on an older version?** The artist list grew from 1,035 to 2,218 artists. Run `git pull` first, then
+> run your part again: songs you already downloaded are reused from `lyrics_cache/`.
 
 ### 1. Check that Python 3 is installed
 
@@ -88,11 +91,11 @@ python3 data/build_lyrics_words.py run --dataset dataset.csv --songs songs.csv -
 You'll see progress every 200 songs. It looks like this (your numbers will differ):
 
 ```
-Part 1 of 4: 259 artists
-Looking up 3759 songs on LRCLIB (about 10 min)...
-  200/3759 songs  {'found': 181, 'no lyrics on LRCLIB': 19}
+Part 1 of 4: 555 artists
+Looking up 7467 songs on LRCLIB (about 19 min)...
+  200/7467 songs  {'found': 181, 'no lyrics on LRCLIB': 19}
   ...
-Done. 251 of 259 artists have a word cloud (3+ songs with lyrics); 24 use songs.csv lyrics.
+Done. 540 of 555 artists have a word cloud (3+ songs with lyrics); 24 use songs.csv lyrics.
 Wrote data/lyrics_parts/part-1-of-4.json  <- share this file (word counts only, no lyrics)
 ```
 
@@ -152,7 +155,7 @@ If `git push` is refused, run `git pull --rebase` and `git push` again (someone 
 
 ## Doing it all on one computer
 
-Leave out `--part` and `--of`. It runs all 1,035 artists (35–40 minutes) and writes `data/lyrics_words.js` directly:
+Leave out `--part` and `--of`. It runs all 2,218 artists (75–80 minutes) and writes `data/lyrics_words.js` directly:
 
 ```bash
 python3 data/build_lyrics_words.py run --dataset dataset.csv --songs songs.csv
