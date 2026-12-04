@@ -126,6 +126,20 @@ python3 data/build_key_data.py path/to/dataset.csv data/key_wheel.js
 
 Key and mode are automatic estimates; Spotify often confuses a major key with its relative minor, so the major/minor split is approximate.
 
+### Release years (EDA)
+
+`dataset_with_year_filled.csv` is the same 114k dataset plus a `year` column. That year is the release year of the **album** a track came from, so old songs on new compilations are dated 2022 (22% of tracks are dated 2022, half of them with popularity ≤ 5). `data/clean_years.py` fixes this: it groups versions of the same song (lead artist + title without "Remastered", "Live", "feat." and similar) and keeps the earliest year that is not from a compilation, a 2022 re-upload or an impossible date. That leaves 68,408 songs with a usable year.
+
+The analysis is in `eda/year_eda.ipynb`: how to clean the year, how many songs there are per decade, how the features changed from 1960 to 2022, what goes with popularity in each decade, and genre and key trends. Its last section lists what this means for the site. To rerun it, put the CSV in the repo root (it is git-ignored) or set `SPOTIFY_YEAR_CSV`:
+
+```bash
+python3 data/clean_years.py path/to/dataset_with_year_filled.csv
+```
+
+```bash
+cd eda && SPOTIFY_YEAR_CSV=path/to/dataset_with_year_filled.csv jupyter nbconvert --to notebook --execute --inplace year_eda.ipynb
+```
+
 ---
 
 ## Project structure
@@ -143,7 +157,10 @@ Key and mode are automatic estimates; Spotify often confuses a major key with it
 │   ├── build_artist_names.py  # artist-profiles.html → artist_names.js
 │   ├── ridgelines.js          # Ridgeline data (900 songs CSV + binned 114k tracks)
 │   ├── key_wheel.js           # Key/mode aggregates (window.KEY_DATA)
-│   └── build_key_data.py      # dataset.csv → key_wheel.js
+│   ├── build_key_data.py      # dataset.csv → key_wheel.js
+│   └── clean_years.py         # Cleans release years in the 114k dataset (song-level orig_year)
+├── eda/
+│   └── year_eda.ipynb         # EDA of release years: cleaning, trends 1960-2022, popularity by decade
 ├── Concept_proposal_Nov5.docx # Original concept proposal
 └── .claude/launch.json        # Local dev-server config (optional)
 ```
