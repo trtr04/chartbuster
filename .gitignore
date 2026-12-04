@@ -15,3 +15,6 @@ dataset.csv
 
 # Spotify Tracks Dataset with release years (input to data/clean_years.py and eda/year_eda.ipynb)
 dataset_with_year_filled.csv
+
+# Lyrics downloaded by data/build_lyrics_words.py (copyrighted: keep local, publish only word counts)
+lyrics_cache/

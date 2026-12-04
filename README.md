@@ -65,7 +65,7 @@ On a slider, a blue square marks the song's original value. Once you drag away f
 
 ### Artist profiles (`artist-profiles.html`)
 
-One page per artist for 1,035 artists with 20+ tracks: a sound fingerprint (each attribute vs. the average artist, with percentile), a mood map of their top tracks, hits vs. deep cuts, top tracks and genres, and "Sounds like" artists you can click through. Search or press *Random artist*.
+One page per artist for 1,035 artists with 20+ tracks: a sound fingerprint (each attribute vs. the average artist, with percentile), a mood map of their top tracks, a word cloud of their lyrics, top tracks and genres, and "Sounds like" artists you can click through. Search or press *Random artist*.
 
 - Open it from the top bar, or click an **underlined artist name** in the explorer (search pill, recommendations, *More for you*). Names are only linked when that artist has a profile.
 - Deep link: `artist-profiles.html?artist=Katy%20Perry`. An unknown name shows a note and falls back to The Weeknd.
@@ -126,9 +126,13 @@ python3 data/build_key_data.py path/to/dataset.csv data/key_wheel.js
 
 Key and mode are automatic estimates; Spotify often confuses a major key with its relative minor, so the major/minor split is approximate.
 
+### Lyrics word cloud
+
+The *In their lyrics* card on the Artist profiles page shows each artist's most used lyric words. Lyrics come from the 900-song Kaggle set (`songs.csv`) where it has the song, otherwise from [LRCLIB](https://lrclib.net) (free, no API key) for each artist's 15 most popular songs. `data/build_lyrics_words.py` downloads them, keeps them only on the computer that runs it (`lyrics_cache/`, git-ignored), and writes word counts only to `data/lyrics_words.js`. The download can be split across the team: see **[data/LYRICS_HOWTO.md](data/LYRICS_HOWTO.md)** for step-by-step instructions.
+
 ### Release years (EDA)
 
-`dataset_with_year_filled.csv` is the same 114k dataset plus a `year` column. That year is the release year of the **album** a track came from, so old songs on new compilations are dated 2022 (22% of tracks are dated 2022, half of them with popularity ≤ 5). `data/clean_years.py` fixes this: it groups versions of the same song (lead artist + title without "Remastered", "Live", "feat." and similar) and keeps the earliest year that is not from a compilation, a 2022 re-upload or an impossible date. That leaves 68,408 songs with a usable year.
+`dataset_with_year_filled.csv` is the same 114k dataset plus a `year` column. That year is the release year of the **album** a track came from, so old songs on new compilations are dated 2022 (22% of tracks are dated 2022, half of them with popularity ≤ 5). `data/clean_years.py` fixes this: it groups versions of the same song (lead artist + title without "Remastered", "Live", "feat." and similar) and keeps the earliest year that is not from a compilation, a 2022 re-upload or an impossible date. That leaves 68,408 songs with a usable year. Every cleaning step, for this dataset and the 900-song one, is documented in [`data/CLEANING.md`](data/CLEANING.md).
 
 The analysis is in `eda/year_eda.ipynb`: how to clean the year, how many songs there are per decade, how the features changed from 1960 to 2022, what goes with popularity in each decade, and genre and key trends. Its last section lists what this means for the site. To rerun it, put the CSV in the repo root (it is git-ignored) or set `SPOTIFY_YEAR_CSV`:
 
@@ -158,7 +162,8 @@ cd eda && SPOTIFY_YEAR_CSV=path/to/dataset_with_year_filled.csv jupyter nbconver
 │   ├── ridgelines.js          # Ridgeline data (900 songs CSV + binned 114k tracks)
 │   ├── key_wheel.js           # Key/mode aggregates (window.KEY_DATA)
 │   ├── build_key_data.py      # dataset.csv → key_wheel.js
-│   └── clean_years.py         # Cleans release years in the 114k dataset (song-level orig_year)
+│   ├── clean_years.py         # Cleans release years in the 114k dataset (song-level orig_year)
+│   └── CLEANING.md            # Step-by-step documentation of the data cleaning
 ├── eda/
 │   └── year_eda.ipynb         # EDA of release years: cleaning, trends 1960-2022, popularity by decade
 ├── Concept_proposal_Nov5.docx # Original concept proposal
