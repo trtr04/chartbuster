@@ -10,7 +10,7 @@ Everything here is free:
 | What | Cost | Account? |
 |---|---|---|
 | LRCLIB lyrics API | Free, run by volunteers | No account, no API key |
-| Kaggle datasets | Free | A free Kaggle account, to download |
+| Kaggle datasets | Free | No: both CSVs are in the repo |
 | Python 3 | Free | No |
 
 **Copyright:** lyrics are copyrighted. The script keeps the downloaded lyrics only on your computer (in `lyrics_cache/`,
@@ -71,14 +71,11 @@ git switch year-eda-and-artist-fixes
 (No git? On the GitHub page, switch the branch to `year-eda-and-artist-fixes`, then **Code → Download ZIP** and unzip it.
 You'll send your result file to the person merging instead of pushing it; see step 6.)
 
-### 3. Download the two datasets from Kaggle
+### 3. The two datasets are already in the repo
 
-Sign in to Kaggle (free), open each page, click **Download**, and unzip:
-
-1. **Spotify Tracks Dataset**: <https://www.kaggle.com/datasets/maharshipandya/-spotify-tracks-dataset> → gives `dataset.csv`
-2. **Spotify Most Popular Songs Dataset**: <https://www.kaggle.com/datasets/rishabhpancholi1302/spotify-most-popular-songs-dataset> → gives `songs.csv` (it has the lyrics we use first)
-
-Put both CSV files **in the `chartbuster` folder** (the repo root). Git ignores them, so they won't be uploaded.
+`dataset.csv` (Kaggle [Spotify Tracks Dataset](https://www.kaggle.com/datasets/maharshipandya/-spotify-tracks-dataset)) and
+`songs.csv` (Kaggle [Spotify Most Popular Songs Dataset](https://www.kaggle.com/datasets/rishabhpancholi1302/spotify-most-popular-songs-dataset),
+which has the lyrics we use first) are in the `chartbuster` folder after step 2. Nothing to download.
 
 ### 4. Run your part
 
@@ -163,4 +160,4 @@ python3 data/build_lyrics_words.py run --dataset dataset.csv --songs songs.csv
 
 ## Cleaning up
 
-Once your part is shared, you can delete `lyrics_cache/` and the two CSV files; nothing else needs them.
+Once your part is shared, you can delete `lyrics_cache/`; nothing else needs it.
