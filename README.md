@@ -6,7 +6,7 @@ Two more pages: **Artist profiles** (`artist-profiles.html`), and **Distribution
 
 You search for a song you like, adjust its attributes, get song recommendations, and build a **spider chart** of your style from the songs you choose.
 
-> Status: course prototype (UW, Fall 2026). Single HTML page, no build step, no dependencies.
+> Status: course prototype (UW, Fall 2026). Static HTML pages, no build step. Every page uses the same data: about 77,000 songs from the Kaggle Spotify Tracks Dataset.
 
 ---
 
@@ -38,13 +38,13 @@ The page reads top to bottom: **search → explore (sliders + song map) → reco
 
 | Step | What you do | Success | Failure |
 |---|---|---|---|
-| **① Search for a song** | Type in the search box (it autocompletes), e.g. *"All I Want for Christmas"*. | Sliders animate to that song's values and the song is ringed on the song map. | A **"Song not found"** screen suggests similar titles, or lets you skip and use the sliders directly. |
-| **② Tune the attributes** | Drag the vertical sliders (or use the arrow keys / PageUp / PageDown). Uncheck an attribute to ignore it. Adjust **match tolerance** under *Advanced*. | **Our recommendations** lists ranked matches (1, 2, 3, …) and the matches light up on the song map. | **"No songs match"**: the previous results stay in place, greyed out, with buttons to widen the tolerance or jump to the closest song. |
+| **① Search for a song** | Type in the search box (it autocompletes), e.g. *"Love Story"*. | Sliders animate to that song's values, its album art appears, and the song is ringed on the song map. | A **"Song not found"** screen suggests similar titles, or lets you skip and use the sliders directly. |
+| **② Tune the attributes** | Drag the vertical sliders (or use the arrow keys / PageUp / PageDown). Uncheck an attribute to ignore it. Adjust **match tolerance** under *Advanced*, and **Recommend from** to choose popular songs only (popularity 50+, the default), 25+, or every song. | **Our recommendations** lists ranked matches (1, 2, 3, …) and the matches light up on the song map. | **"No songs match"**: the previous results stay in place, greyed out, with buttons to widen the tolerance or jump to the closest song. |
 | **③ Build your spider chart** | Tick **Add to chart** on any recommendation, or press ▶ to play it (played songs are added automatically). | The spider chart shows the average of your chosen songs, plus a **genre breakdown** (e.g. *"67% are Pop, 17% Rock and 17% Rap"*) and **More for you, across genres**: one recommendation per genre matched to your profile, with genres you haven't tried marked *new for you*. | Before any song is added, an empty state explains what to do. |
 
 Other interactions:
 
-- **Song map** (scatter plot of all 900 songs): hover a dot for details, click a dot to use that song as your baseline, and switch either axis with the X / Y dropdowns.
+- **Song map** (scatter plot of the songs you can be recommended): hover a dot for details, click a dot to use that song as your baseline, and switch either axis with the X / Y dropdowns.
 - **▶ Play** opens Spotify's embedded player in a dock at the bottom-right (a preview, or the full song if you are logged in to Spotify).
 - **Top bar** (on every page, stays pinned while you scroll): switch between *Style Explorer*, *Artist profiles* and *Distributions & keys*. Its **Dark / Light** button switches the theme on all pages and remembers your choice; by default the site follows your system setting.
 - **Reset to song** returns every slider to the searched song's values.
@@ -65,11 +65,12 @@ On a slider, a blue square marks the song's original value. Once you drag away f
 
 ### Artist profiles (`artist-profiles.html`)
 
-One page per artist for 1,035 artists with 20+ tracks: a sound fingerprint (each attribute vs. the average artist, with percentile), a mood map of their top tracks, a word cloud of their lyrics, top tracks and genres, and "Sounds like" artists you can click through. Search or press *Random artist*.
+One page for each of the 2,218 artists with 10+ songs: a sound fingerprint (each attribute vs. the average artist, with percentile), a mood map of their top songs, a word cloud of their lyrics, top songs and genres, and "Sounds like" artists you can click through. Search or press *Random artist*.
 
 - Open it from the top bar, or click an **underlined artist name** in the explorer (search pill, recommendations, *More for you*). Names are only linked when that artist has a profile.
-- Deep link: `artist-profiles.html?artist=Katy%20Perry`. An unknown name shows a note and falls back to The Weeknd.
-- The page is self-contained (its data is inlined, about 1.5 MB). `data/artist_names.js` lists which artists have a profile; if the page's data changes, rebuild it with `python3 data/build_artist_names.py artist-profiles.html data/artist_names.js`.
+- Deep link: `artist-profiles.html?artist=Taylor%20Swift`. An unknown name shows a note and falls back to The Weeknd.
+- Every number counts each song once (re-releases and compilation copies are merged), and percentiles compare the artist with every artist that has 5+ songs.
+- Data: `data/artist_profiles.js` (about 2.3 MB) and `data/artist_names.js` (which artists have a profile, used by the explorer's links). Both are built by `data/build_artist_profiles.py`.
 
 ### Distributions & keys (`key-wheel.html`)
 
@@ -77,10 +78,9 @@ The page has two parts, top to bottom.
 
 **1. Song attribute ridgelines.** One smooth curve (density) per row, every attribute on a 0–1 scale. The color inside each curve is the average popularity of songs at that value; the tick marks the median.
 
-- **Dataset**: the explorer's 900 songs, or the 114k-track Spotify dataset (binned).
-- **View**: all attributes for one genre, one attribute across genres, or one attribute across year ranges (900 songs only, since the 114k set has no years).
+- **View**: all attributes for one genre, one attribute across genres, or one attribute across decades (1960s–2020s, for all songs or one genre family).
 - Hover for counts, median, middle half, and the share of songs below the cursor. *How to read this chart* explains the scaling.
-- Data: `data/ridgelines.js` (about 2 MB). Uses d3 from a CDN.
+- Data: `data/ridgelines.js` (about 3.4 MB, songs binned 50 ways per attribute), built by `data/build_ridgelines.py`. Uses d3 from a CDN.
 
 **2. Études in twelve keys** (below the ridgelines):
 
@@ -96,23 +96,30 @@ A circle of fifths built from about 90k Spotify tracks. Open the page from the t
 
 ## Data
 
-**Source:** [Spotify Most Popular Songs Dataset](https://www.kaggle.com/datasets/rishabhpancholi1302/spotify-most-popular-songs-dataset) on Kaggle (`songs.csv`, 900 tracks).
+**Source:** [Spotify Tracks Dataset](https://www.kaggle.com/datasets/maharshipandya/-spotify-tracks-dataset) on Kaggle (114,000 rows, 114 genres), as `dataset_with_year_filled.csv`: the same file plus a `year` column (see *Release years* below).
 
-- Mostly releases from **2015–2020** (newest: January 2020); genres: Pop, Rap, Latin, R&B, Rock, EDM.
-- The audio features in the source are **min-max scaled to 0–1 across the dataset**. The app multiplies them by 100, so every value is a **relative** score within these 900 songs:
-  - **Tempo** is "slower ↔ faster", not beats per minute.
-  - **Popularity** 50 means "middle of this set", not Spotify's absolute popularity score.
-- **Mood** is Spotify's `valence` (sad → happy).
+- **One entry per song.** The raw file lists many songs several times (once per genre, plus album, single and compilation versions). `data/clean_years.py` merges them, keeping the most popular version's audio features and the genres of every version: **77,291 songs**.
+- **Real values.** Mood (Spotify's `valence`, sad → happy), energy, danceability, acousticness and popularity are Spotify's own scores, shown as 0–100. Tempo is real BPM.
+- **Popularity** is Spotify's 0–100 score as of 2022, when the dataset was collected.
+- The [Spotify Most Popular Songs Dataset](https://www.kaggle.com/datasets/rishabhpancholi1302/spotify-most-popular-songs-dataset) (`songs.csv`, 900 songs) is now used only for its lyrics, in the lyrics word cloud.
 
-### Regenerating the data file
+### Regenerating the data files
 
-`data/spotify_songs.js` is a trimmed copy of the CSV, about 100 KB instead of 20 MB; it drops lyrics, tags and vectors. To rebuild it after downloading `songs.csv` from Kaggle:
+Put the CSV anywhere (it is git-ignored) and run:
 
 ```bash
-python3 data/build_data.py path/to/songs.csv data/spotify_songs.js
+python3 data/build_all_songs.py path/to/dataset_with_year_filled.csv
 ```
 
-The raw CSV is not committed (see `.gitignore`).
+```bash
+python3 data/build_artist_profiles.py path/to/dataset_with_year_filled.csv
+```
+
+```bash
+python3 data/build_ridgelines.py path/to/dataset_with_year_filled.csv
+```
+
+These write `data/all_songs.js` (Style Explorer, about 7.5 MB), `data/artist_profiles.js` + `data/artist_names.js` (Artist profiles) and `data/ridgelines.js` (ridgelines).
 
 ### Key wheel data
 
@@ -128,11 +135,11 @@ Key and mode are automatic estimates; Spotify often confuses a major key with it
 
 ### Lyrics word cloud
 
-The *In their lyrics* card on the Artist profiles page shows each artist's most used lyric words. Lyrics come from the 900-song Kaggle set (`songs.csv`) where it has the song, otherwise from [LRCLIB](https://lrclib.net) (free, no API key) for each artist's 15 most popular songs. `data/build_lyrics_words.py` downloads them, keeps them only on the computer that runs it (`lyrics_cache/`, git-ignored), and writes word counts only to `data/lyrics_words.js`. The download can be split across the team: see **[data/LYRICS_HOWTO.md](data/LYRICS_HOWTO.md)** for step-by-step instructions.
+The *In their lyrics* card on the Artist profiles page shows each artist's most used lyric words. Lyrics come from the 900-song Kaggle set (`songs.csv`) where it has the song, otherwise from [LRCLIB](https://lrclib.net) (free, no API key) for each profiled artist's 15 most popular songs. `data/build_lyrics_words.py` downloads them, keeps them only on the computer that runs it (`lyrics_cache/`, git-ignored), and writes word counts only to `data/lyrics_words.js`. The download can be split across the team: see **[data/LYRICS_HOWTO.md](data/LYRICS_HOWTO.md)** for step-by-step instructions.
 
 ### Release years (EDA)
 
-`dataset_with_year_filled.csv` is the same 114k dataset plus a `year` column. That year is the release year of the **album** a track came from, so old songs on new compilations are dated 2022 (22% of tracks are dated 2022, half of them with popularity ≤ 5). `data/clean_years.py` fixes this: it groups versions of the same song (lead artist + title without "Remastered", "Live", "feat." and similar) and keeps the earliest year that is not from a compilation, a 2022 re-upload or an impossible date. That leaves 68,408 songs with a usable year. Every cleaning step, for this dataset and the 900-song one, is documented in [`data/CLEANING.md`](data/CLEANING.md).
+`dataset_with_year_filled.csv` is the same 114k dataset plus a `year` column. That year is the release year of the **album** a track came from, so old songs on new compilations are dated 2022 (22% of tracks are dated 2022, half of them with popularity ≤ 5). `data/clean_years.py` fixes this: it groups versions of the same song (lead artist + title without "Remastered", "Live", "feat." and similar) and keeps the earliest year that is not from a compilation, a 2022 re-upload or an impossible date. That leaves 68,408 songs with a usable year. The same song grouping is what merges duplicates for every page.
 
 The analysis is in `eda/year_eda.ipynb`: how to clean the year, how many songs there are per decade, how the features changed from 1960 to 2022, what goes with popularity in each decade, and genre and key trends. Its last section lists what this means for the site. To rerun it, put the CSV in the repo root (it is git-ignored) or set `SPOTIFY_YEAR_CSV`:
 
@@ -151,19 +158,23 @@ cd eda && SPOTIFY_YEAR_CSV=path/to/dataset_with_year_filled.csv jupyter nbconver
 ```
 .
 ├── index.html                 # Redirects to style-explorer.html (GitHub Pages entry)
-├── style-explorer.html        # The whole app: HTML, CSS and JS
-├── artist-profiles.html       # Artist profiles page (data inlined)
+├── style-explorer.html        # Style Explorer: HTML, CSS and JS
+├── artist-profiles.html       # Artist profiles page
 ├── key-wheel.html             # Distributions & keys: ridgelines + circle of fifths
 ├── data/
-│   ├── spotify_songs.js       # Trimmed dataset (window.SONG_DATA)
-│   ├── build_data.py          # CSV → JS converter
+│   ├── clean_years.py         # Shared cleaning: one row per song, cleaned release year
+│   ├── all_songs.js           # Every song (window.SONG_DATA), for the Style Explorer
+│   ├── build_all_songs.py     # CSV → all_songs.js
+│   ├── artist_profiles.js     # Artist profile data (window.ARTIST_DATA)
 │   ├── artist_names.js        # Artists that have a profile (for explorer links)
-│   ├── build_artist_names.py  # artist-profiles.html → artist_names.js
-│   ├── ridgelines.js          # Ridgeline data (900 songs CSV + binned 114k tracks)
+│   ├── build_artist_profiles.py  # CSV → artist_profiles.js + artist_names.js
+│   ├── ridgelines.js          # Binned ridgeline data, by genre and by decade
+│   ├── build_ridgelines.py    # CSV → ridgelines.js
 │   ├── key_wheel.js           # Key/mode aggregates (window.KEY_DATA)
 │   ├── build_key_data.py      # dataset.csv → key_wheel.js
-│   ├── clean_years.py         # Cleans release years in the 114k dataset (song-level orig_year)
-│   └── CLEANING.md            # Step-by-step documentation of the data cleaning
+│   ├── lyrics_words.js        # Word counts for the lyrics word cloud
+│   ├── build_lyrics_words.py  # Downloads lyrics, writes word counts (see LYRICS_HOWTO.md)
+│   └── LYRICS_HOWTO.md        # How the team splits the lyrics download
 ├── eda/
 │   └── year_eda.ipynb         # EDA of release years: cleaning, trends 1960-2022, popularity by decade
 ├── Concept_proposal_Nov5.docx # Original concept proposal
@@ -172,13 +183,14 @@ cd eda && SPOTIFY_YEAR_CSV=path/to/dataset_with_year_filled.csv jupyter nbconver
 
 ### How matching works
 
-For every attribute that is checked, a song matches if it is within **± tolerance** of your slider value. Matches are ranked by root-mean-square distance across the checked attributes, with popularity as the tie-breaker, and the top 8 are listed.
+For every attribute that is checked, a song matches if it is within **± tolerance** of your slider value. Matches are ranked by root-mean-square distance across the checked attributes, with popularity as the tie-breaker, and the top 8 are listed. Only songs in the *Recommend from* pool are matched; search covers every song.
 
 ---
 
 ## Not yet built / known limitations
 
 - **Time-series view of popular songs** (part 1 of the original whiteboard plan) is not implemented yet.
-- Recommendations come only from the 900 songs in the dataset, which skews toward 2019.
-- Spotify's embedded player needs an internet connection; album art loads from Spotify's image CDN.
+- The dataset was collected in 2022, so newer songs are missing, and popularity is a 2022 snapshot.
+- About 8,900 songs have no usable release year; they show no year in the explorer and are left out of the decades view.
+- Spotify's embedded player needs an internet connection; album art is looked up through Spotify's oEmbed service.
 - Taste profiles are not saved; reloading the page clears them.
