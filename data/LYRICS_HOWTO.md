@@ -2,7 +2,7 @@
 
 The **"In their lyrics"** word cloud on the Artist profiles page needs word counts from song lyrics for 1,035 artists.
 Downloading the lyrics means about 15,000 lookups on [LRCLIB](https://lrclib.net), a free lyrics service. On one computer
-that takes 35–40 minutes, so we split it into **5 parts**: each person runs one part (about 8 minutes), shares one small
+that takes 35–40 minutes, so we split it into **4 parts**: each person runs one part (about 10 minutes), shares one small
 file, and one person merges them.
 
 Everything here is free:
@@ -26,9 +26,8 @@ which git ignores) and the file you share contains **only word counts**. Don't c
 | 2 | |
 | 3 | |
 | 4 | |
-| 5 | |
 
-Every part has a similar mix of artists, so each takes about the same time (around 3,000 songs, 8–10 minutes).
+Every part has a similar mix of artists, so each takes about the same time (about 3,760 songs and 10–12 minutes each).
 
 ---
 
@@ -83,18 +82,18 @@ Put both CSV files **in the `chartbuster` folder** (the repo root). Git ignores 
 From the `chartbuster` folder, run this with **your part number** after `--part`:
 
 ```bash
-python3 data/build_lyrics_words.py run --dataset dataset.csv --songs songs.csv --part 1 --of 5
+python3 data/build_lyrics_words.py run --dataset dataset.csv --songs songs.csv --part 1 --of 4
 ```
 
 You'll see progress every 200 songs. It looks like this (your numbers will differ):
 
 ```
-Part 1 of 5: 207 artists
-Looking up 3012 songs on LRCLIB (about 8 min)...
-  200/3012 songs  {'found': 181, 'no lyrics on LRCLIB': 19}
+Part 1 of 4: 259 artists
+Looking up 3759 songs on LRCLIB (about 10 min)...
+  200/3759 songs  {'found': 181, 'no lyrics on LRCLIB': 19}
   ...
-Done. 201 of 207 artists have a word cloud (3+ songs with lyrics); 24 use songs.csv lyrics.
-Wrote data/lyrics_parts/part-1-of-5.json  <- share this file (word counts only, no lyrics)
+Done. 251 of 259 artists have a word cloud (3+ songs with lyrics); 24 use songs.csv lyrics.
+Wrote data/lyrics_parts/part-1-of-4.json  <- share this file (word counts only, no lyrics)
 ```
 
 - Keep the terminal open until it says **Done**. Closing the laptop lid or losing Wi-Fi pauses it.
@@ -118,8 +117,8 @@ Don't commit `data/lyrics_words.js` from this check; the person merging makes th
 **With git** (from the `chartbuster` folder):
 
 ```bash
-git add data/lyrics_parts/part-1-of-5.json
-git commit -m "Lyrics word counts, part 1 of 5"
+git add data/lyrics_parts/part-1-of-4.json
+git commit -m "Lyrics word counts, part 1 of 4"
 git pull --rebase
 git push
 ```
@@ -127,12 +126,12 @@ git push
 Use your own part number. Only add your part file: not `lyrics_cache/`, not the CSVs.
 If `git push` is refused, run `git pull --rebase` and `git push` again (someone else pushed their part first).
 
-**Without git:** send `data/lyrics_parts/part-1-of-5.json` to the person merging (Slack, email, Drive). It's a small file
+**Without git:** send `data/lyrics_parts/part-1-of-4.json` to the person merging (Slack, email, Drive). It's a small file
 (a few hundred KB) with word counts only.
 
 ---
 
-## Steps for the person merging (after all 5 parts are in)
+## Steps for the person merging (after all 4 parts are in)
 
 1. Get everyone's part files into `data/lyrics_parts/` (`git pull`, or copy in the files people sent).
 2. Combine them:
@@ -141,7 +140,7 @@ If `git push` is refused, run `git pull --rebase` and `git push` again (someone 
    python3 data/build_lyrics_words.py merge
    ```
 
-   It should say `Merged 5 of 5 parts`. If it lists missing parts, someone still needs to share theirs.
+   It should say `Merged 4 of 4 parts`. If it lists missing parts, someone still needs to share theirs.
    If it notes a part "was made without songs.csv", that person should rerun with `--songs songs.csv` (quick: the lyrics are already downloaded).
 3. Check a few artists in the browser (step 5 above), then commit the result:
 
