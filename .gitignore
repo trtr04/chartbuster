@@ -12,3 +12,6 @@ songs.csv
 
 # Raw Kaggle download for the key wheel — regenerate data/key_wheel.js with data/build_key_data.py
 dataset.csv
+
+# Spotify Tracks Dataset with release years (input to data/clean_years.py and eda/year_eda.ipynb)
+dataset_with_year_filled.csv
