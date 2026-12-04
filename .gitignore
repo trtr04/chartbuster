@@ -2,7 +2,7 @@
 __pycache__/
 *.pyc
 
-# Raw Kaggle download (20 MB) — regenerate data/spotify_songs.js with data/build_data.py
+# Raw Kaggle downloads (songs.csv is only used for lyrics)
 songs.csv
 *.zip
 

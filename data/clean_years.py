@@ -121,6 +121,19 @@ def song_table(tracks: pd.DataFrame) -> pd.DataFrame:
     return s.reset_index(drop=True)
 
 
+def all_songs(tracks: pd.DataFrame) -> pd.DataFrame:
+    """One row per song, for the site: its most popular version, the genres of all
+    its versions, and orig_year (missing when no version has a usable date).
+    Only broken audio is left out, so search can find every song."""
+    ok = tracks[~tracks.bad_audio]
+    genres = ok.groupby("song_id").genres.agg(lambda gs: sorted({g for lst in gs for g in lst}))
+    s = (ok.sort_values(["popularity", "year"], ascending=[False, True])
+           .drop_duplicates("song_id").copy())
+    s["genres"] = s.song_id.map(genres)
+    s["families"] = s.genres.map(lambda gs: sorted({FAMILY_OF[g] for g in gs if g in FAMILY_OF}))
+    return s.reset_index(drop=True)
+
+
 def summary(path: str) -> pd.DataFrame:
     raw = pd.read_csv(path, index_col=0)
     t = load_tracks(path)

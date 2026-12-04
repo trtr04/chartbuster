@@ -273,13 +273,16 @@
   .axis-y { margin-bottom: 4px; }
   .axis-x { justify-content: center; margin-top: 2px; }
   .map-wrap { position: relative; }
+  #scatterCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .pool-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: var(--fs-small); color: var(--text-secondary); margin: -4px 0 12px; }
+  .pool-row select { font: inherit; color: var(--text-primary); background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; }
   .zoom-hint {
     position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none;
     background: rgba(0,0,0,.45); color: #fff; font-weight: 600; border-radius: 8px; opacity: 0; transition: opacity .2s;
   }
   .zoom-hint.show { opacity: 1; }
   .map-help { margin: 8px 0 0; font-size: var(--fs-small); color: var(--text-muted); text-align: center; }
-  #scatter { width: 100%; height: auto; display: block; user-select: none; -webkit-user-select: none; }
+  #scatter { position: relative; width: 100%; height: auto; display: block; user-select: none; -webkit-user-select: none; }
   #scatter:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; border-radius: 6px; }
   #scatter.zoomed { cursor: grab; touch-action: none; }
   #scatter.panning { cursor: grabbing; }
@@ -442,6 +445,14 @@
     <div class="card">
       <h2>Attributes</h2>
       <p class="sub">Uncheck one to ignore it.</p>
+      <label class="pool-row">Recommend from
+        <select id="pool" aria-label="Which songs to recommend">
+          <option value="50" selected>popular songs (popularity 50+)</option>
+          <option value="25">well-known songs (25+)</option>
+          <option value="0">all songs</option>
+        </select>
+        <span id="poolCount"></span>
+      </label>
       <div class="vlegend">
         <span><i class="sq" style="background:var(--baseline)"></i>Song's value</span>
         <span><i class="sq" style="background:var(--change)"></i>Your change</span>
@@ -486,6 +497,7 @@
         <button class="ghost swap" id="swapAxes" title="Swap the two axes" aria-label="Swap X and Y axes">⇅ Swap</button>
       </div>
       <div class="map-wrap">
+        <canvas id="scatterCanvas" aria-hidden="true"></canvas>
         <svg id="scatter" viewBox="0 0 760 420" role="img" aria-label="Scatter plot of songs" tabindex="0"></svg>
         <div class="zoom-hint" id="zoomHint" aria-hidden="true"></div>
       </div>
@@ -543,7 +555,7 @@
 </main>
 
 
-<p class="note">Data: <a href="https://www.kaggle.com/datasets/rishabhpancholi1302/spotify-most-popular-songs-dataset" target="_blank" rel="noopener">Spotify Most Popular Songs</a> (Kaggle, 900 songs, mostly 2015–2020). Scores are 0–100, relative to these songs.</p>
+<p class="note">Data: <a href="https://www.kaggle.com/datasets/maharshipandya/-spotify-tracks-dataset" target="_blank" rel="noopener">Spotify Tracks Dataset</a> (Kaggle): 77,291 songs from 114 genres, 1960s–2022, one entry per song (re-releases and compilation copies merged). Mood, energy, danceability, acousticness and popularity are Spotify's own 0–100 scores (popularity as of 2022); tempo is in beats per minute.</p>
 </div>
 
 <!-- Error screen (search fail) -->
@@ -563,18 +575,41 @@
 <div class="tooltip" id="tip"></div>
 <div class="toast" id="toast"></div>
 
-<script src="data/spotify_songs.js"></script>
+<script src="data/all_songs.js"></script>
 <script src="data/artist_names.js"></script>
 <script>
 // ---------------------------------------------------------------- data
-// Data: data/spotify_songs.js (Kaggle "Spotify Most Popular Songs Dataset", 900 tracks).
-// Features there are min-max scaled across the dataset, so every attribute — tempo and popularity included — is a relative 0–100 score.
-const ART = (hash, size) => `https://i.scdn.co/image/ab67616d${size === "sm" ? "00004851" : "00001e02"}${hash}`;
+// Data: data/all_songs.js (Kaggle "Spotify Tracks Dataset", one row per song; built by data/build_all_songs.py).
+// Real Spotify values: mood, energy, danceability, acousticness and popularity are 0–100 scores; tempo is BPM.
+// Every attribute is matched and drawn on a 0–100 scale; tempo maps 50–250 BPM onto it (1 step = 2 BPM).
+const clean = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, "").trim();
+const FAMILIES = window.SONG_FAMILIES || [], GENRE_LABELS = window.SONG_GENRES || [];
+const bpmToScale = b => Math.max(0, Math.min(100, (b - 50) / 2)), scaleToBpm = v => Math.round(50 + v * 2);
 const SONGS = (window.SONG_DATA || []).map((r, i) => ({
   id: i, title: r[0], artist: r[1], year: r[2],
-  mood: r[3], energy: r[4], dance: r[5], acoustic: r[6], tempo: r[7], pop: r[8],
-  genre: r[9], trackId: r[10], art: r[11],
+  mood: r[3], energy: r[4], dance: r[5], acoustic: r[6], bpm: r[7], tempo: bpmToScale(r[7]), pop: r[8],
+  genre: FAMILIES[r[9]], style: GENRE_LABELS[r[10]], trackId: r[11],
+  _t: clean(r[0]), _a: clean(r[1]),
 }));
+const yearText = s => s.year ? ` · ${s.year}` : "";
+// Songs that can be recommended (and are drawn on the map): set by the "Recommend from" menu
+let POOL = [];
+function setPool(minPop) {
+  state.minPop = minPop;
+  POOL = SONGS.filter(s => s.pop >= minPop);
+  $("poolCount").textContent = `· ${POOL.length.toLocaleString()} songs`;
+}
+// Album art: the dataset has none, so ask Spotify's public oEmbed endpoint, only for songs on screen
+const ART_CACHE = new Map();
+function artFor(trackId) {
+  if (!ART_CACHE.has(trackId)) ART_CACHE.set(trackId,
+    fetch(`https://open.spotify.com/oembed?url=https://open.spotify.com/track/${trackId}`)
+      .then(r => r.ok ? r.json() : null).then(j => j && j.thumbnail_url).catch(() => null));
+  return ART_CACHE.get(trackId);
+}
+function loadArt(root) {
+  root.querySelectorAll("[data-art]").forEach(el => artFor(el.dataset.art).then(u => { if (u) el.style.backgroundImage = `url('${u}')`; }));
+}
 
 // Attributes that drive matching / sliders / spider axes.
 const ATTRS = [
@@ -582,15 +617,17 @@ const ATTRS = [
   { key: "energy",   label: "Energy",       lo: "Calm",      hi: "Intense",   fmt: v => Math.round(v) },
   { key: "dance",    label: "Danceability", short: "Dance", lo: "Still",     hi: "Groovy",    fmt: v => Math.round(v) },
   { key: "acoustic", label: "Acousticness", short: "Acoustic", lo: "Electric",hi: "Acoustic",  fmt: v => Math.round(v) },
-  { key: "tempo",    label: "Tempo",        lo: "Slower",    hi: "Faster",    fmt: v => Math.round(v) },
+  { key: "tempo",    label: "Tempo (BPM)",  short: "Tempo (BPM)", lo: "Slower", hi: "Faster",  fmt: scaleToBpm },
 ];
 const norm = (s, k) => s[k];
+const valText = (s, a) => a.key === "tempo" ? s.bpm : s[a.key];   // a song's own value, for tooltips
 
 // ---------------------------------------------------------------- state
 const state = {
   target: { mood: 70, energy: 60, dance: 60, acoustic: 30, tempo: 50 },
   enabled: { mood: true, energy: true, dance: true, acoustic: false, tempo: false },
   tol: 20,
+  minPop: 50,
   baseline: null,
   matches: [],
   chosen: new Map(),   // id -> "played" | "added"
@@ -601,9 +638,11 @@ const state = {
 const $ = id => document.getElementById(id);
 // Artists with a page in artist-profiles.html (20+ tracks); others stay plain text.
 const PROFILE_SET = new Set((window.ARTIST_PROFILES || []).map(n => n.toLowerCase()));
-const artistHTML = name => PROFILE_SET.has(name.toLowerCase())
+const artistLink = name => PROFILE_SET.has(name.toLowerCase())
   ? `<a class="artist" href="artist-profiles.html?artist=${encodeURIComponent(name)}" title="Open ${name.replace(/"/g, "&quot;")}'s artist profile">${name}</a>`
   : name;
+// a whole credit that has a profile, otherwise each credited artist
+const artistHTML = name => PROFILE_SET.has(name.toLowerCase()) ? artistLink(name) : name.split(", ").map(artistLink).join(", ");
 
 function markStep(s) {
   state.steps.add(s);
@@ -689,7 +728,7 @@ function syncSliders() {
       ? `<span class="from">${a.fmt(b)}</span><span class="to changed">${a.fmt(v)}</span>`
       : `<span class="from" style="visibility:hidden">&nbsp;</span><span class="to">${a.fmt(v)}</span>`;
     if (a.key === "mood") {
-      const label = MOODS.find(m => v < m[0])[1];
+      const label = (MOODS.find(m => v < m[0]) || MOODS[MOODS.length - 1])[1];
       $("nm-mood").innerHTML = faceSVG(v) + "Mood";
       $("nm-mood").title = label;
     }
@@ -706,7 +745,7 @@ $("tol").addEventListener("input", e => { state.tol = +e.target.value; $("tolVal
 function animateTo(values) {
   const from = { ...state.target }, t0 = performance.now(), dur = 600;
   function frame(now) {
-    const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+    const p = Math.max(0, Math.min(1, (now - t0) / dur)), e = 1 - Math.pow(1 - p, 3);
     ATTRS.forEach(a => state.target[a.key] = from[a.key] + (values[a.key] - from[a.key]) * e);
     syncSliders(); renderScatter();
     if (p < 1) requestAnimationFrame(frame);
@@ -716,7 +755,6 @@ function animateTo(values) {
 }
 
 // ---------------------------------------------------------------- search
-const clean = s => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, "").trim();
 function lev(a, b) {
   const m = Array.from({ length: a.length + 1 }, (_, i) => [i]);
   for (let j = 1; j <= b.length; j++) m[0][j] = j;
@@ -728,18 +766,19 @@ function findSongs(q) {
   const c = clean(q); if (!c) return [];
   // rank: title starts with query > a word in the title starts with it > anywhere in title/artist; then popularity
   const rank = s => {
-    const t = clean(s.title);
-    if (t.startsWith(c)) return 0;
-    if ((" " + t).includes(" " + c)) return 1;
-    if (clean(s.artist).startsWith(c)) return 2;
-    return 3;
+    const t = s._t;
+    if (t === c) return 0;
+    if (t.startsWith(c)) return 1;
+    if ((" " + t).includes(" " + c)) return 2;
+    if (s._a.startsWith(c)) return 3;
+    return 4;
   };
-  return SONGS.filter(s => clean(s.title).includes(c) || clean(s.artist).includes(c) || clean(s.title + " " + s.artist).includes(c))
+  return SONGS.filter(s => s._t.includes(c) || s._a.includes(c) || (s._t + " " + s._a).includes(c))
     .sort((a, b) => rank(a) - rank(b) || b.pop - a.pop);
 }
 function nearestTitles(q, n = 3) {
   const c = clean(q);
-  return SONGS.map(s => ({ s, d: lev(c, clean(s.title).slice(0, Math.max(c.length, 4))) }))
+  return SONGS.filter(s => s.pop >= 30).map(s => ({ s, d: lev(c, s._t.slice(0, Math.max(c.length, 4))) }))
     .sort((a, b) => a.d - b.d).slice(0, n).map(x => x.s);
 }
 let activeIdx = -1;
@@ -748,7 +787,7 @@ function renderSuggest() {
   const list = findSongs(q).slice(0, 6);
   activeIdx = -1;
   if (!q || !list.length) { box.style.display = "none"; return; }
-  box.innerHTML = list.map(s => `<div role="option" data-id="${s.id}">${s.title} <small>· ${s.artist} · ${s.year}</small></div>`).join("");
+  box.innerHTML = list.map(s => `<div role="option" data-id="${s.id}">${s.title} <small>· ${s.artist}${yearText(s)}</small></div>`).join("");
   box.style.display = "block";
   box.querySelectorAll("div").forEach(d => d.addEventListener("mousedown", e => { e.preventDefault(); setBaseline(SONGS[+d.dataset.id]); }));
 }
@@ -796,7 +835,7 @@ function setBaseline(s, isReset) {
 $("clearBaseline").addEventListener("click", () => { state.baseline = null; $("baselinePill").style.display = "none"; syncSliders(); update(); });
 
 function showError(q) {
-  $("errMsg").innerHTML = `We couldn't find <b>“${q.replace(/</g, "&lt;")}”</b> in our dataset of ${SONGS.length} songs. Did you mean one of these?`;
+  $("errMsg").innerHTML = `We couldn't find <b>“${q.replace(/</g, "&lt;")}”</b> in our dataset of ${SONGS.length.toLocaleString()} songs. Did you mean one of these?`;
   $("errSugg").innerHTML = nearestTitles(q).map(s => `<button data-id="${s.id}">${s.title} <span style="color:var(--text-muted)">· ${s.artist}</span></button>`).join("");
   $("errSugg").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { hideError(); setBaseline(SONGS[+b.dataset.id]); }));
   $("errorOverlay").classList.add("show");
@@ -812,7 +851,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") hideError();
 function computeMatches() {
   const keys = ATTRS.map(a => a.key).filter(k => state.enabled[k]);
   if (!keys.length) return [];
-  return SONGS.map(s => {
+  return POOL.map(s => {
     let ok = true, d2 = 0;
     keys.forEach(k => { const diff = Math.abs(norm(s, k) - state.target[k]); if (diff > state.tol) ok = false; d2 += diff * diff; });
     const dist = Math.sqrt(d2 / keys.length);
@@ -821,7 +860,7 @@ function computeMatches() {
 }
 function nearestOverall() {
   const keys = ATTRS.map(a => a.key).filter(k => state.enabled[k]);
-  return SONGS.map(s => ({ s, d: keys.reduce((t, k) => t + (norm(s, k) - state.target[k]) ** 2, 0) })).sort((a, b) => a.d - b.d)[0].s;
+  return POOL.map(s => ({ s, d: keys.reduce((t, k) => t + (norm(s, k) - state.target[k]) ** 2, 0) })).sort((a, b) => a.d - b.d)[0].s;
 }
 
 function update() {
@@ -844,7 +883,7 @@ function update() {
   banner.className = "banner";
   res.classList.remove("stale");
   state.matches = m;
-  $("matchCount").textContent = `· ${m.length} found`;
+  $("matchCount").textContent = `· ${m.length.toLocaleString()} found`;
   renderResults();
   renderScatter(false);
 }
@@ -855,17 +894,18 @@ function renderResults() {
     const chosen = state.chosen.has(s.id), playing = state.playing && state.playing.id === s.id;
     return `<div class="song ${playing ? "is-playing" : ""}" data-id="${s.id}">
       <div class="rank" aria-label="Rank ${rank + 1}">${rank + 1}</div>
-      <button class="play art ${playing ? "playing" : ""}" data-play="${s.id}" style="background-image:url('${ART(s.art, "sm")}')" aria-label="${playing ? "Close player for" : "Play"} ${s.title}">${playing ? "■" : "▶"}</button>
+      <button class="play art ${playing ? "playing" : ""}" data-play="${s.id}" data-art="${s.trackId}" aria-label="${playing ? "Close player for" : "Play"} ${s.title}">${playing ? "■" : "▶"}</button>
       <div style="min-width:0">
         <div class="title">${s.title}</div>
-        <div class="meta">${artistHTML(s.artist)} · ${s.year} · ${s.genre} · popularity ${s.pop}</div>
+        <div class="meta">${artistHTML(s.artist)}${yearText(s)} · ${s.style} · popularity ${s.pop}</div>
       </div>
       <div style="text-align:right">
         <div class="match">${score}% match</div>
         <label class="addchk ${chosen ? "on" : ""}"><input type="checkbox" data-add="${s.id}" ${chosen ? "checked" : ""}>Add to chart</label>
       </div>
     </div>`;
-  }).join("") + (state.matches.length > 8 ? `<p class="sub" style="margin:8px 6px 0">+ ${state.matches.length - 8} more on the map.</p>` : "");
+  }).join("") + (state.matches.length > 8 ? `<p class="sub" style="margin:8px 6px 0">+ ${(state.matches.length - 8).toLocaleString()} more on the map.</p>` : "");
+  loadArt(res);
   res.querySelectorAll("[data-play]").forEach(b => b.onclick = () => togglePlay(SONGS[+b.dataset.play]));
   res.querySelectorAll("[data-add]").forEach(b => b.onchange = () => toggleChosen(SONGS[+b.dataset.add]));
   res.querySelectorAll(".song").forEach(r => {
@@ -945,7 +985,7 @@ function zoomBy(f, cx = (view.x0 + view.x1) / 2, cy = (view.y0 + view.y1) / 2, a
   if (animate) animateView(t); else { view = clampView(t); scheduleScatter(); }
 }
 function zoomToMatches() {
-  const pts = [...lastMatchIds].map(id => SONGS[id]);
+  const pts = state.matches.slice(0, 8).map(m => m.s);
   if (state.baseline) pts.push(state.baseline);
   if (!pts.length) { toast("No recommended songs to zoom to yet."); return; }
   const xs = pts.map(s => norm(s, xKey)), ys = pts.map(s => norm(s, yKey));
@@ -979,6 +1019,22 @@ function initZoom() {
   $("zoomOut").onclick = () => zoomBy(2);
   $("zoomReset").onclick = () => animateView(FULL_VIEW);
   $("zoomFit").onclick = zoomToMatches;
+  // hover and click find the nearest dot (the dots live on a canvas, not as SVG elements)
+  let hoverRaf = 0, lastEvt = null;
+  svg.addEventListener("mousemove", e => {
+    lastEvt = e;
+    if (hoverRaf) return;
+    hoverRaf = requestAnimationFrame(() => {
+      hoverRaf = 0;
+      if (svg.classList.contains("panning")) return;
+      const s = nearestDot(lastEvt);
+      svg.style.cursor = s ? "pointer" : "";
+      if (s) showTip(lastEvt, s); else hideTip();
+    });
+  });
+  svg.addEventListener("mouseleave", () => { hideTip(); svg.style.cursor = ""; });
+  svg.addEventListener("click", e => { if (suppressClick) return; const s = nearestDot(e); if (s) setBaseline(s); });
+  window.addEventListener("resize", scheduleScatter);
   svg.addEventListener("wheel", e => {
     if (!(e.ctrlKey || e.metaKey)) { flashHint(`Hold ${mod} and scroll to zoom`); return; }
     e.preventDefault(); hideTip();
@@ -1017,6 +1073,53 @@ function initZoom() {
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   });
 }
+// data (0-100) -> SVG coordinates for the current view
+const sx = v => PLOT.L + (v - view.x0) / spanX() * (PLOT.W - PLOT.L - PLOT.R);
+const sy = v => PLOT.H - PLOT.B - (v - view.y0) / spanY() * (PLOT.H - PLOT.T - PLOT.B);
+const dotGrow = () => Math.min(1.8, 1 + Math.log2(zoomLevel()) * 0.25);
+function nearestDot(e) {
+  const [px, py] = svgPoint(e), max = 7 * dotGrow();
+  if (px < PLOT.L || px > PLOT.W - PLOT.R || py < PLOT.T || py > PLOT.H - PLOT.B) return null;
+  let best = null, bd = max * max;
+  const cands = state.baseline && state.baseline.pop < state.minPop ? POOL.concat([state.baseline]) : POOL;
+  for (const s of cands) {
+    const dx = sx(norm(s, xKey)) - px, dy = sy(norm(s, yKey)) - py, d = dx * dx + dy * dy;
+    // prefer recommended songs when dots overlap
+    if (d < bd || (d < max * max && best && !lastMatchIds.has(best.id) && lastMatchIds.has(s.id))) { bd = d; best = s; }
+  }
+  return best;
+}
+const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function drawDots() {
+  const cv = $("scatterCanvas"), r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+  if (!w || !h) return;
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(w / PLOT.W, 0, 0, h / PLOT.H, 0, 0);
+  ctx.clearRect(0, 0, PLOT.W, PLOT.H);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(PLOT.L, PLOT.T, PLOT.W - PLOT.L - PLOT.R, PLOT.H - PLOT.T - PLOT.B); ctx.clip();
+  const g = dotGrow(), ids = lastMatchIds, inPlot = (x, y) => x > PLOT.L - 4 && x < PLOT.W - PLOT.R + 4 && y > PLOT.T - 4 && y < PLOT.H - PLOT.B + 4;
+  // other songs: small, see-through squares (fast for tens of thousands of dots)
+  const rb = 1.3 * g;
+  ctx.fillStyle = cssVar("--dot-bg"); ctx.globalAlpha = POOL.length > 20000 ? 0.35 : 0.55;
+  for (const s of POOL) {
+    if (ids.has(s.id)) continue;
+    const x = sx(norm(s, xKey)), y = sy(norm(s, yKey));
+    if (inPlot(x, y)) ctx.fillRect(x - rb, y - rb, rb * 2, rb * 2);
+  }
+  // recommended songs: aqua dots on top
+  const rm = (ids.size > 2000 ? 2 : 3) * g;
+  ctx.globalAlpha = 0.9; ctx.fillStyle = cssVar("--match");
+  ctx.beginPath();
+  for (const id of ids) {
+    const s = SONGS[id], x = sx(norm(s, xKey)), y = sy(norm(s, yKey));
+    if (inPlot(x, y)) { ctx.moveTo(x + rm, y); ctx.arc(x, y, rm, 0, Math.PI * 2); }
+  }
+  ctx.fill();
+  ctx.restore();
+}
 function niceStep(span) { return [1, 2, 5, 10, 25].find(s => span / s <= 5) || 25; }
 
 let lastMatchIds = new Set();
@@ -1026,16 +1129,16 @@ function renderScatter(stale) {
   const x = v => L + (v - view.x0) / spanX() * (W - L - R), y = v => H - B - (v - view.y0) / spanY() * (H - T - B);
   const inView = (s, m = 3) => { const a = norm(s, xKey), b = norm(s, yKey); return a >= view.x0 - m && a <= view.x1 + m && b >= view.y0 - m && b <= view.y1 + m; };
   const xa = attrOf(xKey), ya = attrOf(yKey), zoomed = isZoomed();
-  const fmtTick = v => Number.isInteger(v) ? v : v.toFixed(1);
+  const fmtTick = (v, a) => a.key === "tempo" ? scaleToBpm(v) : Number.isInteger(v) ? v : v.toFixed(1);
   let g = `<defs><clipPath id="plotClip"><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/></clipPath></defs>`;
   const xs = niceStep(spanX()), ys = niceStep(spanY());
   for (let i = Math.ceil(view.x0 / xs - 1e-9) * xs; i <= view.x1 + 1e-9; i += xs) {
     g += `<line x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${H - B}" stroke="var(--grid)"/>`;
-    g += `<text x="${x(i)}" y="${H - B + 16}" font-size="13" fill="var(--text-secondary)" text-anchor="middle">${fmtTick(i)}</text>`;
+    g += `<text x="${x(i)}" y="${H - B + 16}" font-size="13" fill="var(--text-secondary)" text-anchor="middle">${fmtTick(i, xa)}</text>`;
   }
   for (let i = Math.ceil(view.y0 / ys - 1e-9) * ys; i <= view.y1 + 1e-9; i += ys) {
     g += `<line x1="${L}" x2="${W - R}" y1="${y(i)}" y2="${y(i)}" stroke="var(--grid)"/>`;
-    g += `<text x="${L - 8}" y="${y(i) + 4}" font-size="13" fill="var(--text-secondary)" text-anchor="end">${fmtTick(i)}</text>`;
+    g += `<text x="${L - 8}" y="${y(i) + 4}" font-size="13" fill="var(--text-secondary)" text-anchor="end">${fmtTick(i, ya)}</text>`;
   }
   // direction words at the axis ends (the dropdowns name the attribute)
   g += `<text x="${L}" y="${H - 8}" font-size="13" fill="var(--text-muted)">← ${xa.lo}</text>`;
@@ -1050,17 +1153,14 @@ function renderScatter(stale) {
   const y0 = state.enabled[yKey] ? Math.max(0, ty - t) : 0, y1 = state.enabled[yKey] ? Math.min(100, ty + t) : 100;
   g += `<rect x="${x(x0)}" y="${y(y1)}" width="${x(x1) - x(x0)}" height="${y(y0) - y(y1)}" rx="6" fill="var(--change)" fill-opacity="0.06" stroke="var(--change)" stroke-dasharray="4 4"/>`;
 
-  // dots grow a little as you zoom in, so dense clusters separate and stay easy to hit
-  const grow = Math.min(1.8, 1 + Math.log2(zoomLevel()) * 0.25);
-  const ids = lastMatchIds;
-  const visible = SONGS.filter(s => inView(s));
-  const ordered = [...visible].sort((a, b) => (ids.has(a.id) - ids.has(b.id)));
-  ordered.forEach(s => {
-    const cx = x(norm(s, xKey)), cy = y(norm(s, yKey)), m = ids.has(s.id);
-    g += `<circle class="pt" data-id="${s.id}" cx="${cx}" cy="${cy}" r="${(m ? 5 : 3) * grow}" fill="${m ? "var(--match)" : "var(--dot-bg)"}" ${m ? 'stroke="var(--surface-1)" stroke-width="1.5"' : 'fill-opacity="0.7"'}/>`;
-  });
-  // when zoomed in far enough, name the recommended songs directly on the map
-  if (zoomLevel() >= 3) visible.filter(s => ids.has(s.id) && s !== state.baseline).forEach(s => {
+  // the dots themselves are on the canvas underneath (drawDots); dots grow a little as you zoom in
+  const grow = dotGrow();
+  drawDots();
+  // the songs in the recommendation list: bigger, outlined
+  const top = state.matches.slice(0, 8).map(m => m.s).filter(s => lastMatchIds.has(s.id) && inView(s));
+  top.forEach(s => g += `<circle cx="${x(norm(s, xKey))}" cy="${y(norm(s, yKey))}" r="${5 * grow}" fill="var(--match)" stroke="var(--surface-1)" stroke-width="1.5"/>`);
+  // when zoomed in far enough, name them directly on the map
+  if (zoomLevel() >= 3) top.filter(s => s !== state.baseline).forEach(s => {
     g += `<text x="${x(norm(s, xKey)) + 8 * grow}" y="${y(norm(s, yKey)) + 4}" font-size="12" fill="var(--text-secondary)" paint-order="stroke" stroke="var(--surface-1)" stroke-width="3" pointer-events="none">${s.title}</text>`;
   });
   if (state.hoverId != null) {
@@ -1072,8 +1172,6 @@ function renderScatter(stale) {
     g += `<circle cx="${bx}" cy="${by}" r="${9 * grow}" fill="none" stroke="var(--baseline)" stroke-width="2.5"/>`;
     g += `<text x="${bx + 13 * grow}" y="${by + 4}" font-size="14" font-weight="600" fill="var(--text-primary)" paint-order="stroke" stroke="var(--surface-1)" stroke-width="3">${s.title}</text>`;
   }
-  // invisible larger hit targets
-  visible.forEach(s => g += `<circle class="hit" data-id="${s.id}" cx="${x(norm(s, xKey))}" cy="${y(norm(s, yKey))}" r="${6 * grow}" fill="transparent" style="cursor:pointer"/>`);
   g += `</g>`;
   const svg = $("scatter"); svg.innerHTML = g;
   svg.classList.toggle("zoomed", zoomed);
@@ -1082,16 +1180,11 @@ function renderScatter(stale) {
   $("zoomOut").disabled = !zoomed;
   $("zoomIn").disabled = spanX() <= MIN_SPAN + 0.01 && spanY() <= MIN_SPAN + 0.01;
   svg.setAttribute("aria-label", `Scatter plot of songs: ${xa.label} across, ${ya.label} up${zoomed ? `, zoomed ${zoomLevel().toFixed(1)} times` : ""}. Plus and minus keys zoom, arrow keys pan.`);
-  svg.querySelectorAll(".hit").forEach(c => {
-    c.onmousemove = e => { if (!svg.classList.contains("panning")) showTip(e, SONGS[+c.dataset.id]); };
-    c.onmouseleave = hideTip;
-    c.onclick = () => { if (!suppressClick) setBaseline(SONGS[+c.dataset.id]); };
-  });
 }
 function showTip(e, s) {
   const t = $("tip");
-  t.innerHTML = `<b>${s.title}</b><span class="muted">${s.artist} · ${s.year} · ${s.genre}</span><br>` +
-    ATTRS.map(a => `${a.label}: ${s[a.key]}`).join("<br>") + `<br>Popularity: ${s.pop}` +
+  t.innerHTML = `<b>${s.title}</b><span class="muted">${s.artist}${yearText(s)} · ${s.style}</span><br>` +
+    ATTRS.map(a => `${a.label}: ${valText(s, a)}`).join("<br>") + `<br>Popularity: ${s.pop}` +
     `<br><span class="muted">Click to use as baseline</span>`;
   t.style.display = "block";
   const w = t.offsetWidth;
@@ -1137,7 +1230,7 @@ function renderRadar() {
   // direct value labels on the profile only
   avg.forEach((v, i) => {
     const [x, y] = pt(i, Math.min(Math.max(v, 18) + 12, 110));
-    g += `<text x="${x}" y="${y + 4}" font-size="13" font-weight="700" text-anchor="middle" fill="var(--text-primary)" paint-order="stroke" stroke="var(--surface-1)" stroke-width="3">${Math.round(v)}</text>`;
+    g += `<text x="${x}" y="${y + 4}" font-size="13" font-weight="700" text-anchor="middle" fill="var(--text-primary)" paint-order="stroke" stroke="var(--surface-1)" stroke-width="3">${ATTRS[i].fmt(v)}</text>`;
   });
   svg.innerHTML = g;
   $("lgBaseline").style.display = state.baseline ? "inline-flex" : "none";
@@ -1153,7 +1246,7 @@ function renderProfile() {
 }
 
 // ---------------------------------------------------------------- genre interpretation
-const GENRES = [...new Set(SONGS.map(s => s.genre))];
+const GENRES = FAMILIES.filter(f => f !== "Other");   // genre families, as on the key wheel
 function renderGenres(chosen) {
   const box = $("genres");
   if (!chosen.length) { box.style.display = "none"; return; }
@@ -1175,7 +1268,7 @@ function renderMore(chosen) {
   if (!chosen.length) { box.style.display = "none"; return; }
   const avg = profileVector(chosen), mine = new Set(chosen.map(s => s.genre));
   const picks = GENRES.map(g => {
-    const best = SONGS.filter(s => s.genre === g && !state.chosen.has(s.id))
+    const best = POOL.filter(s => s.genre === g && !state.chosen.has(s.id))
       .map(s => ({ s, d: Math.sqrt(ATTRS.reduce((t, a, i) => t + (s[a.key] - avg[i]) ** 2, 0) / ATTRS.length) }))
       .sort((a, b) => a.d - b.d || b.s.pop - a.s.pop)[0];
     return best && { ...best, score: Math.max(0, Math.round(100 - best.d * 1.6)) };
@@ -1183,16 +1276,17 @@ function renderMore(chosen) {
   $("gcards").innerHTML = picks.map(({ s, score }) => {
     const playing = state.playing && state.playing.id === s.id, isNew = !mine.has(s.genre);
     return `<div class="gcard" data-id="${s.id}">
-      <div class="cover" style="background-image:url('${ART(s.art)}')">
+      <div class="cover" data-art="${s.trackId}">
         <button class="play ${playing ? "playing" : ""}" data-play="${s.id}" aria-label="${playing ? "Close player for" : "Play"} ${s.title}">${playing ? "■" : "▶"}</button>
       </div>
       <span class="gtag ${isNew ? "new" : ""}">${s.genre}${isNew ? " · new for you" : ""}</span>
       <div class="title" title="${s.title}">${s.title}</div>
-      <div class="meta">${artistHTML(s.artist)} · ${s.year}</div>
+      <div class="meta">${artistHTML(s.artist)}${yearText(s)}</div>
       <div class="row"><span>${score}% match</span><button data-add="${s.id}">＋ Add</button></div>
     </div>`;
   }).join("");
   box.style.display = "block";
+  loadArt(box);
   box.querySelectorAll("[data-play]").forEach(b => b.onclick = () => togglePlay(SONGS[+b.dataset.play]));
   box.querySelectorAll("[data-add]").forEach(b => b.onclick = () => { const s = SONGS[+b.dataset.add]; toggleChosen(s); toast(`“${s.title}” added to your chart`); });
   box.querySelectorAll(".gcard").forEach(c => {
@@ -1215,7 +1309,7 @@ $("themeToggle").addEventListener("click", () => {
   const next = currentTheme() === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = next;
   try { localStorage.setItem("cb-theme", next); } catch (e) {}
-  syncThemeButton();
+  syncThemeButton(); renderScatter();
 });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncThemeButton);
 syncThemeButton();
@@ -1230,6 +1324,8 @@ function renderChosenList(chosen) {
 }
 
 // ---------------------------------------------------------------- boot
+setPool(state.minPop);
+$("pool").addEventListener("change", e => { setPool(+e.target.value); update(); renderProfile(); });
 buildSliders(); initAxes(); syncSliders(); update(); renderProfile();
 </script>
 </body>
