@@ -135,7 +135,7 @@ Key and mode are automatic estimates; Spotify often confuses a major key with it
 
 ### Lyrics word cloud
 
-The *In their lyrics* card on the Artist profiles page shows each artist's most used lyric words. Lyrics come from the 900-song Kaggle set (`songs.csv`) where it has the song, otherwise from [LRCLIB](https://lrclib.net) (free, no API key) for each profiled artist's 15 most popular songs. `data/build_lyrics_words.py` downloads them, keeps them only on the computer that runs it (`lyrics_cache/`, git-ignored), and writes word counts only to `data/lyrics_words.js`. The download can be split across the team: see **[data/LYRICS_HOWTO.md](data/LYRICS_HOWTO.md)** for step-by-step instructions.
+The *In their lyrics* card on the Artist profiles page shows each artist's most used lyric words. Lyrics come from the 900-song Kaggle set (`songs.csv`) where it has the song, otherwise from [LRCLIB](https://lrclib.net) (free, no API key) for each profiled artist's 15 most popular songs. `data/build_lyrics_words.py` downloads them, keeps them only on the computer that runs it (`lyrics_cache/`, git-ignored), and writes word counts only to `data/lyrics_words.js`. When the parts are merged, it removes common words in 14 languages (`data/stopwords.txt`, from NLTK's Snowball lists), the artist's own name, Chinese/Japanese/Thai phrases it can't split into words, and swear words; artists with fewer than 12 words left get no cloud. 1,776 of the 2,218 artists have one. The download can be split across the team: see **[data/LYRICS_HOWTO.md](data/LYRICS_HOWTO.md)** for step-by-step instructions.
 
 ### Release years (EDA)
 

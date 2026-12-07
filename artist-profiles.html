@@ -228,24 +228,29 @@ $('sm').querySelectorAll('button').forEach(b=>b.onclick=()=>show(b.dataset.n));
 const cloudCtx=document.createElement('canvas').getContext('2d');
 function drawCloud(n){
   const L=(window.LYRICS_WORDS||{})[n],svg=$('wc'),W=460,H=250;
-  if(!L){svg.innerHTML='<text class="m" x="230" y="125" text-anchor="middle">Not enough lyrics found for this artist (we need 3 or more songs).</text>';$('wcsrc').textContent='';return}
-  const max=L.w[0][1],min=L.w[L.w.length-1][1],font=getComputedStyle(document.body).fontFamily;
-  const size=c=>max===min?20:13+Math.sqrt((c-min)/(max-min))*29;
-  const boxes=[];let out='';
-  const hit=b=>b.x<4||b.y<4||b.x+b.w>W-4||b.y+b.h>H-4||boxes.some(o=>b.x<o.x+o.w&&o.x<b.x+b.w&&b.y<o.y+o.h&&o.y<b.y+b.h);
-  L.w.forEach(([w,c,t],i)=>{
-    const fs=size(c),wt=i<8?700:500;cloudCtx.font=wt+' '+fs+'px '+font;
-    const bw=cloudCtx.measureText(w).width+6,bh=fs*1.02;
-    for(let k=0;k<1400;k++){const r=2.2*Math.sqrt(k)*2.4,th=k*0.55,cx=W/2+r*Math.cos(th)*1.5,cy=H/2+r*Math.sin(th)*0.85;
-      const b={x:cx-bw/2,y:cy-bh/2,w:bw,h:bh};if(hit(b))continue;boxes.push(b);
-      out+='<text data-w="'+i+'" x="'+cx.toFixed(1)+'" y="'+(cy+fs*0.34).toFixed(1)+'" text-anchor="middle" style="font-size:'+fs.toFixed(1)+'px;font-weight:'+wt+';fill:var(--text-'+(i<8?'primary':'secondary')+')">'+esc(w)+'</text>';break}
-  });
+  if(!L){svg.innerHTML='<text class="m" x="230" y="125" text-anchor="middle">Not enough lyrics for a word cloud (instrumental music, or lyrics we could not split into words).</text>';$('wcsrc').textContent='';return}
+  // Top 40 words (beyond that they get too small to read). If they don't all fit, shrink the
+  // font step by step, so a word is never dropped while a lower-ranked one is shown.
+  const words=L.w.slice(0,40),max=words[0][1],min=words[words.length-1][1],font=getComputedStyle(document.body).fontFamily;
+  let out='';
+  for(let scale=1;scale>=0.5;scale-=0.05){
+    const size=c=>(max===min?20:13+Math.sqrt((c-min)/(max-min))*29)*scale;
+    const boxes=[];out='';let all=true;
+    const hit=b=>b.x<4||b.y<4||b.x+b.w>W-4||b.y+b.h>H-4||boxes.some(o=>b.x<o.x+o.w&&o.x<b.x+b.w&&b.y<o.y+o.h&&o.y<b.y+b.h);
+    for(let i=0;i<words.length&&all;i++){const w=words[i][0];
+      const fs=size(words[i][1]),wt=i<8?700:500;cloudCtx.font=wt+' '+fs+'px '+font;
+      const bw=cloudCtx.measureText(w).width+6,bh=fs*1.02;let placed=false;
+      for(let k=0;k<1400;k++){const r=2.2*Math.sqrt(k)*2.4,th=k*0.55,cx=W/2+r*Math.cos(th)*1.5,cy=H/2+r*Math.sin(th)*0.85;
+        const b={x:cx-bw/2,y:cy-bh/2,w:bw,h:bh};if(hit(b))continue;boxes.push(b);placed=true;
+        out+='<text data-w="'+i+'" x="'+cx.toFixed(1)+'" y="'+(cy+fs*0.34).toFixed(1)+'" text-anchor="middle" style="font-size:'+fs.toFixed(1)+'px;font-weight:'+wt+';fill:var(--text-'+(i<8?'primary':'secondary')+')">'+esc(w)+'</text>';break}
+      if(!placed)all=false}
+    if(all)break}
   svg.innerHTML=out;
   svg.querySelectorAll('text').forEach(el=>{const [w,c,t]=L.w[el.dataset.w];
     el.onpointermove=e=>{tip.style.display='block';tip.style.left=e.clientX+12+'px';tip.style.top=e.clientY+12+'px';tip.textContent=w+': in '+c+' of '+L.n+' songs, '+t+' times in all'};
     el.onpointerleave=()=>tip.style.display='none'});
   const [o,lr]=L.src;
-  $('wcsrc').textContent='From the lyrics of '+L.n+' songs'+(o&&lr?' ('+o+' from the Kaggle 900-song set, '+lr+' from LRCLIB)':o?' (Kaggle 900-song set)':' (LRCLIB)')+'. Very common words (the, you, and, yeah, oh…) are left out.';
+  $('wcsrc').textContent='From the lyrics of '+L.n+' songs'+(o&&lr?' ('+o+' from the Kaggle 900-song set, '+lr+' from LRCLIB)':o?' (Kaggle 900-song set)':' (LRCLIB)')+'. Size = how many of those songs use the word. Left out: common words in 14 languages (the, you, yeah, que, und…), the artist’s own name, and swear words.';
 }
 $('q').onchange=e=>show(e.target.value);
 const curTheme=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
