@@ -229,44 +229,25 @@
   </header>
 
   <div class="rl-controls" id="filters">
-    <label class="rl-field">Dataset
-      <select class="dash-select" id="ctl-dataset" data-param="dataset" aria-label="Dataset">
-        <option value="songs">My 900 songs</option>
-        <option value="spotify">Spotify 114k tracks</option>
-      </select>
-    </label>
     <label class="rl-field">View
       <select class="dash-select" id="ctl-view" data-param="view" aria-label="View">
         <option value="attributes">All attributes for one genre</option>
         <option value="compare">One attribute across genres</option>
-        <option value="eras" data-only="songs">One attribute across years</option>
+        <option value="eras">One attribute across decades</option>
       </select>
     </label>
-    <label class="rl-field" data-show="attributes compare" data-ds="songs">Years
-      <select class="dash-select" id="ctl-era" data-param="era" aria-label="Years">
-        <option value="all">All years</option>
-        <option value="pre2010">2009 and earlier</option>
-        <option value="2010-2014">2010–2014</option>
-        <option value="2015-2017">2015–2017</option>
-        <option value="2018">2018</option>
-        <option value="2019-2020">2019–2020</option>
-      </select>
-    </label>
-    <label class="rl-field" data-show="attributes eras" data-ds="songs">Genre
-      <select class="dash-select" id="ctl-genre" data-param="genre" aria-label="Genre">
+    <label class="rl-field" data-show="eras" hidden>Genre family
+      <select class="dash-select" id="ctl-family" data-param="family" aria-label="Genre family">
         <option value="all">All genres</option>
-        <option value="Pop">Pop</option>
-        <option value="Rap">Rap</option>
-        <option value="Latin">Latin</option>
-        <option value="R&amp;b">R&amp;B</option>
-        <option value="Rock">Rock</option>
-        <option value="Edm">EDM</option>
+        <option>Pop</option><option>Hip-hop &amp; R&amp;B</option><option>Rock</option><option>Metal &amp; punk</option>
+        <option>Electronic</option><option>Latin</option><option>Country &amp; folk</option><option>Jazz &amp; blues</option>
+        <option>Classical &amp; calm</option>
       </select>
     </label>
-    <label class="rl-field" data-show="attributes" data-ds="spotify" hidden>Genre
+    <label class="rl-field" data-show="attributes" hidden>Genre
       <select class="dash-select" id="ctl-sgenre" data-param="sgenre" aria-label="Spotify genre" data-draw="sgenre-options" data-source="spotify_bins"></select>
     </label>
-    <label class="rl-field" data-show="compare" data-ds="spotify" hidden>Genres to compare (up to 12)
+    <label class="rl-field" data-show="compare" hidden>Genres to compare (up to 12)
       <select class="rl-multi" id="ctl-sgenres" multiple aria-label="Spotify genres to compare" data-draw="sgenres-options" data-source="spotify_bins"></select>
       <span class="rl-hint">Ctrl- or ⌘-click to pick several</span>
     </label>
@@ -294,12 +275,14 @@
     <summary>How to read this chart</summary>
     <ul>
       <li>Each curve is scaled to its own peak, so heights compare shapes, not song counts. The small tick on each ridge marks the median.</li>
-      <li>Tempo, loudness and popularity (used for color) were rescaled within each dataset: 0 is the lowest value in that dataset and 1 the highest, not a real BPM or decibel figure. Spotify popularity is its 0–100 score divided by 100. Because the two datasets were scaled separately, compare their shapes rather than exact values.</li>
+      <li>Songs come from the Kaggle Spotify Tracks Dataset, one entry per song: re-releases and compilation copies are merged, so each song counts once (once per genre in the across-genres view, since a song can be listed under several genres).</li>
+      <li>Danceability, energy, valence, acousticness, speechiness and liveness are Spotify’s own 0–1 scores. Loudness and tempo are rescaled so that 0 is the lowest value among the songs and 1 the highest: loudness <span class="rl-scale" data-k="loudness"></span>, tempo <span class="rl-scale" data-k="tempo"></span>. Popularity (used for color) is Spotify’s 0–100 score divided by 100.</li>
       <li>Key and mode are left out. Key has only 12 possible values and mode is 0 or 1, so a smooth curve would mislead.</li>
       <li>The color inside each curve changes along it: at each value of the attribute, it shows the average popularity of that ridge’s songs near that value, from white (less popular) through light green to dark green (more popular). Where a curve is very thin there are few songs, so its color there rests on only a handful. Dots are colored by each song’s own popularity.</li>
       <li>The color scale is stretched to the lowest and highest average popularity in the chart you’re looking at, so it changes as you switch filters: the same color can mean different popularity in two different views. Read the numbers on the legend. Thin tails of the curves (under 5% of their peak) are left out when setting the range. The number beside each era is its overall average.</li>
-      <li>Years are grouped into ranges because most single years have only a handful of songs. Nearly half of my 900 songs are from 2019.</li>
-      <li>The Spotify set has no release years, so the across-years view is only for my 900 songs. Its curves are drawn from 50 bins per genre and attribute. Some tracks are listed under more than one genre, so “All genres” counts them once per genre.</li>
+      <li>Decades use each song’s cleaned release year: the earliest release of the song that isn’t a compilation or a 2022 re-upload (see eda/year_eda.ipynb in the repo). Songs from before 1960, or with no usable year, are left out of this view. Later decades have many more songs, but each curve is scaled to its own peak.</li>
+      <li>Popularity is measured in 2022, so older songs that are still in the data tend to be classics: compare colors within a decade rather than across decades.</li>
+      <li>Curves are drawn from 50 bins per attribute.</li>
     </ul>
   </details>
 </div>
@@ -310,10 +293,10 @@
 // Minimal runtime: data sources, calculated values, URL-free filter state, and redraw on change.
 window.dash = (() => {
   const sources = {
-    songs: d3.csvParse(window.RIDGE_SONGS_CSV),
-    spotify_bins: window.RIDGE_BINS
+    spotify_bins: window.RIDGE_BINS,
+    year_bins: window.RIDGE_YEAR_BINS
   };
-  const defaults = { dataset: 'songs', view: 'attributes', era: 'all', genre: 'all', attr: 'danceability',
+  const defaults = { dataset: 'spotify', view: 'attributes', family: 'all', attr: 'danceability',
     sgenre: 'all', sgenres: ['pop', 'rock', 'hip-hop', 'latin', 'r-n-b', 'edm'] };
   let params = { ...defaults };
   const calcs = {}, draws = [], listeners = [];
@@ -356,23 +339,12 @@ window.dash = (() => {
 </script>
 <script>
 dash.calc('selection', {
-  title: 'Songs in the current selection',
-  description: 'My 900 songs matching the chosen years (all years in the across-years view) and the chosen genre (all genres in the across-genres view).',
-  inputs: ['songs'],
-  fn: (songs) => {
-    const p = dash.params();
-    if ((p.dataset || 'songs') !== 'songs') return [];
-    const view = p.view || 'attributes';
-    const era = view === 'eras' ? 'all' : (p.era || 'all');
-    const year = (r) => Number(r.year);
-    const inEra = (r) => era === 'all' ? true
-      : era === 'pre2010' ? year(r) <= 2009
-      : era === '2010-2014' ? year(r) >= 2010 && year(r) <= 2014
-      : era === '2015-2017' ? year(r) >= 2015 && year(r) <= 2017
-      : era === '2018' ? year(r) === 2018
-      : year(r) >= 2019;
-    const useGenre = view !== 'compare' && p.genre && p.genre !== 'all';
-    return songs.filter((r) => inEra(r) && (!useGenre || r.genre === p.genre));
+  title: 'Decade bins in the current selection',
+  description: 'Binned songs by decade for the chosen genre family (all songs when "All genres").',
+  inputs: ['year_bins'],
+  fn: (bins) => {
+    const f = dash.params().family || 'all';
+    return bins.filter((r) => r.f === f);
   }
 });
 
@@ -393,31 +365,23 @@ dash.calc('spotify_selection', {
 });
 
 dash.calc('era_popularity', {
-  title: 'Average popularity by era',
-  description: 'Mean popularity (0–1) of the selected songs in each year range.',
+  title: 'Average popularity by decade',
+  description: 'Mean popularity (0–1) of the selected songs in each decade.',
   inputs: ['selection'],
-  fn: (selection) => {
-    const eras = [
-      ['pre2010', '2009 and earlier', 0, 2009], ['2010-2014', '2010–2014', 2010, 2014],
-      ['2015-2017', '2015–2017', 2015, 2017], ['2018', '2018', 2018, 2018], ['2019-2020', '2019–2020', 2019, 9999]
-    ];
-    return eras.map(([era, label, from, to]) => {
-      const songs = selection.filter((r) => Number(r.year) >= from && Number(r.year) <= to);
-      return {
-        era, label, songs: songs.length,
-        avg_popularity: songs.length ? Math.round(d3.mean(songs, (r) => Number(r.popularity)) * 1000) / 1000 : null
-      };
-    });
-  }
+  fn: (selection) => RL.DECADES.map((d) => {
+    const rows = selection.filter((r) => r.d === d && r.a === 'energy');
+    const n = d3.sum(rows, (r) => r.n);
+    return { era: d, label: d + 's', songs: n, avg_popularity: n ? Math.round(d3.sum(rows, (r) => r.p) / n * 1000) / 1000 : null };
+  })
 });
 
 dash.calc('selection_count', {
   title: 'Number of songs in the selection',
-  description: 'Songs shown; for Spotify, tracks counted once per genre they are listed in.',
+  description: 'Songs shown; across genres, a song counts once per genre it is listed in.',
   inputs: ['selection', 'spotify_selection'],
-  fn: (selection, spotifySelection) => dash.params().dataset === 'spotify'
-    ? d3.sum(spotifySelection.filter((r) => r.a === 'energy'), (r) => r.n)
-    : selection.length
+  fn: (selection, spotifySelection) => dash.params().view === 'eras'
+    ? d3.sum(selection.filter((r) => r.a === 'energy'), (r) => r.n)
+    : d3.sum(spotifySelection.filter((r) => r.a === 'energy'), (r) => r.n)
 });
 </script>
 
@@ -436,8 +400,11 @@ document.querySelectorAll('#ctl-sgenres').forEach((sel) => {
 
 dash.onData(() => {
   const p = dash.params();
-  const ds = p.dataset || 'songs';
-  if (ds === 'spotify' && p.view === 'eras') { dash.setParams({ view: 'attributes' }); return; }
+  const ds = 'spotify';
+  document.querySelectorAll('.rl-scale').forEach((el) => {
+    const [lo, hi] = (window.RIDGE_SCALE || {})[el.dataset.k] || [];
+    el.textContent = lo == null ? '' : el.dataset.k === 'tempo' ? `0 = ${Math.round(lo)} BPM, 1 = ${Math.round(hi)} BPM` : `0 = ${lo} dB, 1 = ${hi} dB`;
+  });
   document.querySelectorAll('select[data-param]').forEach((sel) => {
     const v = p[sel.getAttribute('data-param')];
     if (v != null && document.activeElement !== sel && sel.querySelector('option')) sel.value = v;
@@ -481,6 +448,7 @@ window.RL = {
     ['pre2010', '2009 and earlier', 0, 2009], ['2010-2014', '2010–2014', 2010, 2014],
     ['2015-2017', '2015–2017', 2015, 2017], ['2018', '2018', 2018, 2018], ['2019-2020', '2019–2020', 2019, 9999]
   ],
+  DECADES: [1960, 1970, 1980, 1990, 2000, 2010, 2020],
   BINS: 50,
   MIN_N: 15,
   // White (less popular) to light green to dark green (more popular); values past either end are clamped.
@@ -536,9 +504,9 @@ dash.draw('ridges', {
   update(el, made) {
     const { legend, svg, tip } = made;
     const p = dash.params();
-    const ds = p.dataset || 'songs';
-    const view = ds === 'spotify' && p.view === 'eras' ? 'attributes' : (p.view || 'attributes');
-    const src = dash.data(ds === 'spotify' ? 'spotify_selection' : 'selection');
+    const ds = 'spotify';
+    const view = p.view || 'attributes';
+    const src = dash.data(view === 'eras' ? 'selection' : 'spotify_selection');
     const notes = document.querySelectorAll('#small-note');
     d3.select(el).selectAll('.rl-msg').remove();
     if (src.status !== 'ok') {
@@ -562,7 +530,12 @@ dash.draw('ridges', {
 
     // Build the ridges: label and weighted points.
     let ridges;
-    if (ds === 'spotify') {
+    if (view === 'eras') {
+      ridges = RL.DECADES.map((d) => {
+        const er = epRows.find((e) => e.era === d);
+        return { label: d + 's', avg: er ? er.avg_popularity : null, points: RL.binPoints(rows.filter((r) => r.d === d && r.a === attr)) };
+      });
+    } else if (ds === 'spotify') {
       if (view === 'compare') {
         const picked = (p.sgenres || []).slice(0, 12);
         ridges = picked.map((g) => ({ label: g, points: RL.binPoints(rows.filter((r) => r.g === g && r.a === attr)) }));
@@ -729,9 +702,9 @@ dash.draw('ridges', {
     });
 
     const attrName = (RL.ATTRS.find((a) => a.at(0) === attr) || ['', 'the attribute'])[1];
-    const dsName = ds === 'spotify' ? 'Spotify tracks' : 'my songs';
+    const dsName = 'Spotify songs';
     svg.attr('aria-label', view === 'eras'
-      ? 'Ridgeline chart of ' + attrName + ' for each year range, colored by popularity along each curve, on a 0 to 1 scale'
+      ? 'Ridgeline chart of ' + attrName + ' for each decade, colored by popularity along each curve, on a 0 to 1 scale'
       : view === 'compare'
       ? 'Ridgeline chart of ' + attrName + ' for each genre in ' + dsName + ', on a 0 to 1 scale'
       : 'Ridgeline chart of nine song attributes for ' + dsName + ', on a 0 to 1 scale');
@@ -774,7 +747,7 @@ dash.draw('ridges', {
             const lp = d.local[Math.round(xv * 100)];
             if (lp != null) tip.append('div').text('Avg popularity near ' + fmt(xv) + ': ' + fmt(lp));
           }
-          if (d.avg != null) tip.append('div').attr('class', 'rl-tip-s').text('Era average popularity ' + fmt(d.avg));
+          if (d.avg != null) tip.append('div').attr('class', 'rl-tip-s').text('Decade average popularity ' + fmt(d.avg));
           tip.append('div').text('Median ' + fmt(d.median));
           tip.append('div').text('Middle half ' + fmt(d.q1) + '–' + fmt(d.q3));
           const below = d3.sum(d.points.filter((q) => q.v <= xv), (q) => q.w) / d.n;

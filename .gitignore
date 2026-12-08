@@ -2,16 +2,14 @@
 __pycache__/
 *.pyc
 
-# Raw Kaggle download (20 MB) — regenerate data/spotify_songs.js with data/build_data.py
-songs.csv
 *.zip
 
 # Local Claude Code settings (launch.json is shared on purpose)
 .claude/*
 !.claude/launch.json
 
-# Raw Kaggle download for the key wheel — regenerate data/key_wheel.js with data/build_key_data.py
-dataset.csv
-
 # Spotify Tracks Dataset with release years (input to data/clean_years.py and eda/year_eda.ipynb)
 dataset_with_year_filled.csv
+
+# Lyrics downloaded by data/build_lyrics_words.py (copyrighted: keep local, publish only word counts)
+lyrics_cache/
