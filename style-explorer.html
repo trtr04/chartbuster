@@ -461,14 +461,7 @@
     <div class="card">
       <h2>Attributes</h2>
       <p class="sub">Uncheck one to ignore it.</p>
-      <label class="pool-row">Recommend from
-        <select id="pool" autocomplete="off" aria-label="Which songs to recommend">
-          <option value="50">popular songs (popularity 50+)</option>
-          <option value="25">well-known songs (25+)</option>
-          <option value="0" selected>all songs</option>
-        </select>
-        <span id="poolCount"></span>
-      </label>
+      <p class="pool-row">Recommending from all <span id="poolCount"></span> songs.</p>
       <div class="vlegend">
         <span><i class="sq" style="background:var(--baseline)"></i>Song's value</span>
         <span><i class="sq" style="background:var(--change)"></i>Your change</span>
@@ -616,11 +609,11 @@ const SONGS = (window.SONG_DATA || []).map((r, i) => ({
 }));
 const yearText = s => s.year ? ` · ${s.year}` : "";
 // Songs that can be recommended (and are drawn on the map): set by the "Recommend from" menu
-let POOL = [];
+let POOL = [];   // songs that can be recommended: every song
 function setPool(minPop) {
   state.minPop = minPop;
   POOL = SONGS.filter(s => s.pop >= minPop);
-  $("poolCount").textContent = `· ${POOL.length.toLocaleString()} songs`;
+  $("poolCount").textContent = POOL.length.toLocaleString();
 }
 // Album art: the dataset has none, so ask Spotify's public oEmbed endpoint, only for songs on screen
 const ART_CACHE = new Map();
@@ -728,9 +721,14 @@ const FOCUS = [
 ];
 const GUARD_STEPS = [400, 1500, Infinity];   // closest-overall songs considered; widened only if filters leave too few
 
+// The "How close a match" (±tolerance) box: a song must be within ±tol of the target on every checked slider.
+// It is the orange dashed box on the song map; similarity then ranks the songs inside it.
+function inTolerance(s) {
+  return ATTRS.every(a => !state.enabled[a.key] || Math.abs(norm(s, a.key) - state.target[a.key]) <= state.tol);
+}
 function similarMatches(b) {
   const t = songTarget(b);
-  const cands = POOL.filter(s => !sameSong(s, b)).map(s => ({ s, d0: simDistance(t, s) }))
+  const cands = POOL.filter(s => !sameSong(s, b) && inTolerance(s)).map(s => ({ s, d0: simDistance(t, s) }))
     .sort((x, y) => x.d0 - y.d0 || y.s.pop - x.s.pop);
   const on = FOCUS.filter(f => state.focus.has(f.key) && (!f.usable || f.usable(b)));
   state.focusGuard = null;
@@ -1019,8 +1017,6 @@ function nearestOverall() {
 }
 
 function update() {
-  // the ±tolerance only applies to slider matching, so hide it while a song is picked
-  document.querySelector("details.advanced").style.display = state.baseline ? "none" : "";
   const m = computeMatches();
   renderFocus();
   const banner = $("noMatch"), res = $("results");
@@ -1546,7 +1542,6 @@ function renderChosenList(chosen) {
 
 // ---------------------------------------------------------------- boot
 setPool(state.minPop);
-$("pool").addEventListener("change", e => { setPool(+e.target.value); update(); renderProfile(); });
 buildSliders(); initAxes(); syncSliders(); update(); renderProfile();
 </script>
 </body>
