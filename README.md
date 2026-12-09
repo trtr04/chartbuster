@@ -39,7 +39,7 @@ The page reads top to bottom: **search → explore (sliders + song map) → reco
 | Step | What you do | Success | Failure |
 |---|---|---|---|
 | **① Search for a song** | Type in the search box (it autocompletes), e.g. *"Love Story"*. | Sliders animate to that song's values, its album art appears, and the song is ringed on the song map. | A **"Song not found"** screen suggests similar titles, or lets you skip and use the sliders directly. |
-| **② Tune the attributes** | Drag the vertical sliders (or use the arrow keys / PageUp / PageDown). Uncheck an attribute to ignore it. Adjust **match tolerance** under *Advanced*, and **Recommend from** to choose popular songs only (popularity 50+, the default), 25+, or every song. | **Our recommendations** lists ranked matches (1, 2, 3, …) and the matches light up on the song map. | **"No songs match"**: the previous results stay in place, greyed out, with buttons to widen the tolerance or jump to the closest song. |
+| **② Tune the attributes** | Drag the vertical sliders (or use the arrow keys / PageUp / PageDown). Uncheck an attribute to ignore it. Adjust **match tolerance** under *Advanced*, and **Recommend from** to choose every song (the default), well-known songs (25+) or popular songs only (50+). | **Our recommendations** lists ranked matches (1, 2, 3, …) and the matches light up on the song map. | **"No songs match"**: the previous results stay in place, greyed out, with buttons to widen the tolerance or jump to the closest song. |
 | **③ Build your spider chart** | Tick **Add to chart** on any recommendation, or press ▶ to play it (played songs are added automatically). | The spider chart shows the average of your chosen songs, plus a **genre breakdown** (e.g. *"67% are Pop, 17% Rock and 17% Rap"*) and **More for you, across genres**: one recommendation per genre matched to your profile, with genres you haven't tried marked *new for you*. | Before any song is added, an empty state explains what to do. |
 
 Other interactions:
@@ -87,7 +87,7 @@ The page has two parts, top to bottom.
 A circle of fifths built from about 90k Spotify tracks. Open the page from the top bar; *Skip to Études in twelve keys ↓* jumps past the ridgelines.
 
 - **Outer ring = major keys, inner ring = their relative minors.** Bar length is the share of songs in that key; both rings use the same scale.
-- **Songs** dropdown: filter by popularity (default *Hits: popularity 60+*). The dashed outline shows every song in the same genre family, so you can see which keys hits favor.
+- Every song is counted (the popularity filter was removed to keep the page simple).
 - **Genre chips / Movements**: nine genre families (Pop, Hip-hop & R&B, Rock, Metal & punk, Electronic, Latin, Country & folk, Jazz & blues, Classical & calm), each also drawn as a small wheel.
 - **Click a key** for its key signature, share, average mood / energy / BPM, the most popular songs in it (links to Spotify), and a ▶ button that plays the chord.
 - Three notes under the wheel sum up the current view: most common key, major vs. minor split, and whether minor songs score sadder on mood.
@@ -119,7 +119,7 @@ python3 data/build_artist_profiles.py path/to/dataset_with_year_filled.csv
 python3 data/build_ridgelines.py path/to/dataset_with_year_filled.csv
 ```
 
-These write `data/all_songs.js` (Style Explorer, about 7.5 MB), `data/artist_profiles.js` + `data/artist_names.js` (Artist profiles) and `data/ridgelines.js` (ridgelines).
+These write `data/all_songs.js` (Style Explorer, about 8.9 MB), `data/artist_profiles.js` + `data/artist_names.js` (Artist profiles) and `data/ridgelines.js` (ridgelines).
 
 ### Key wheel data
 
@@ -183,7 +183,20 @@ cd eda && SPOTIFY_YEAR_CSV=path/to/dataset_with_year_filled.csv jupyter nbconver
 
 ### How matching works
 
-For every attribute that is checked, a song matches if it is within **± tolerance** of your slider value. Matches are ranked by root-mean-square distance across the checked attributes, with popularity as the tie-breaker, and the top 8 are listed. Only songs in the *Recommend from* pool are matched; search covers every song.
+There are two modes. Only songs in the *Recommend from* pool are recommended; search covers every song.
+
+**Exploring with the sliders (no song picked).** For every attribute that is checked, a song matches if it is within **± tolerance** of your slider value. Matches are ranked by root-mean-square distance across the checked attributes, with popularity as the tie-breaker.
+
+**Similar to a picked song.** Once you pick a song, the 30 most similar songs are listed, using more than the five slider attributes:
+
+- Eight audio features, each z-scored over all songs so they count on the same scale, with weights: mood, energy, danceability, acousticness and instrumentalness ×1, speechiness ×1.5 (rapped vs. sung), tempo and loudness ×0.5 (tempo is often reported at double or half speed; loudness overlaps with energy).
+- Penalties: different genre family +4 (same family +1); songs that share any Spotify genre label get neither (a song keeps all its labels, so "dance + pop" and "pop" share one, and so do Despacito's "pop + latin" and Latin songs), explicit differs +2, different regional label +3 (e.g. Hindi film vs. English pop; see `data/build_all_songs.py`), and +0.5 per decade apart (at most +2).
+- Genre labels are cleaned first (`data/build_all_songs.py`): the source's "k-pop" label also held ~400 Indian film songs and some US rap, so k-pop songs by artists with Indian labels become `pop-film` (plus a short hand-checked list), and children's music goes to the *Other* family. A song's region comes from its own label or its **lead** artist (a featured BTS doesn't make a Charlie Puth song Korean). Much Punjabi and Hindi pop is labelled only "pop" or "hip-hop", so songs are also tagged South Asian when the title uses common Hindi/Punjabi words or is written in Indic, Korean or Japanese script, when the lead artist is on a short hand-checked list (AP Dhillon, Karan Aujla, DIVINE…), or when the artist mostly records with artists of one region. Some source labels are misleading and are ignored for region: *j-dance* is Jamaican dancehall, *german* is mostly Hans Zimmer and Bach, *malay* is Malayalam (so South Asian). Instrumental songs get no region.
+- Distance = √(weighted squared differences + penalties); the match % is `100 × e^(−d²/8)`. The picked song and other versions of it are left out.
+- Moving a slider replaces that feature with your value, so "this song, but happier" works; unchecking a slider ignores that feature. The ± tolerance doesn't apply here, so it's hidden.
+- **Match most on** (buttons above the list) lets you say which fields matter most: *Genre*, *Language / region* and *Era (±10 years)* become must-match filters; *Mood*, *Energy*, *Danceability*, *Acoustic sound*, *Rapped vs. sung* and *Tempo* count 4× as much. Every other field still counts normally, and candidates are first limited to the 400 songs closest to the picked song overall (widened to 1,500, then all, only if the filters leave fewer than 10), so focusing on one field never brings in songs that are otherwise far from it. *Language / region* is approximate: it comes from Spotify's regional genre labels, so songs without one (including most English-language music) count as the same region.
+
+The *More for you, across genres* picks use the same score against the average of the songs you added, without the genre penalty (they are one per family on purpose).
 
 ---
 

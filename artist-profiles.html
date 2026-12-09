@@ -127,6 +127,13 @@
   .note { color: var(--text-muted); font-size: var(--fs-small); margin: 20px 0 0; }
   .wc-src { margin: 8px 0 0; }
   #wc text { cursor: default; }
+  #wc text.under { opacity: 0; }   /* the hovered word: hidden but still catches the mouse */
+  /* enlarged copy drawn on top of every other word (moving the word itself would end the hover) */
+  #wc .wc-hl { pointer-events: none; transform-box: fill-box; transform-origin: center; transform: scale(1);
+    transition: transform .15s ease; fill: var(--series-1, #2a78d6) !important;
+    paint-order: stroke; stroke: var(--surface-1, #fff); stroke-width: 4px; stroke-linejoin: round; }
+  #wc .wc-hl.big { transform: scale(1.6); }
+  @media (prefers-reduced-motion: reduce) { #wc .wc-hl { transition: none; } }
   .stats-note { max-width: 860px; margin: -4px 0 16px; }
 
   /* ---- site bar: identical on every page ---- */
@@ -182,7 +189,7 @@
         <div class="legend"><span><i style="background:var(--series-3)"></i>This artist</span><span><i style="background:var(--text-primary);width:3px;border-radius:1px;height:14px"></i>Average artist</span></div>
         <svg id="fp" viewBox="0 0 460 260"></svg></section>
       <section class="c"><h2>Mood map</h2><p class="s">Each dot is one of their top tracks, placed by mood and energy. Bigger = more popular. Hover for the title.</p><svg id="mm" viewBox="0 0 460 270"></svg></section>
-      <section class="c"><h2>In their lyrics</h2><p class="s">The words they use in the most songs. Bigger = used in more of their songs. Hover a word for counts.</p>
+      <section class="c"><h2>In their lyrics</h2><p class="s">The words they use in the most songs. Bigger = used in more of their songs. Hover a word to enlarge it and see its counts.</p>
         <svg id="wc" viewBox="0 0 460 250" role="img" aria-label="Word cloud of the artist's most used lyric words"></svg>
         <p class="s wc-src" id="wcsrc"></p></section>
       <section class="c"><h2>Top tracks</h2><p class="s">Most popular, score 0 to 100.</p><div id="tt"></div>
@@ -248,7 +255,11 @@ function drawCloud(n){
   svg.innerHTML=out;
   svg.querySelectorAll('text').forEach(el=>{const [w,c,t]=L.w[el.dataset.w];
     el.onpointermove=e=>{tip.style.display='block';tip.style.left=e.clientX+12+'px';tip.style.top=e.clientY+12+'px';tip.textContent=w+': in '+c+' of '+L.n+' songs, '+t+' times in all'};
-    el.onpointerleave=()=>tip.style.display='none'});
+    el.onpointerenter=()=>{
+      svg.querySelectorAll('.wc-hl').forEach(h=>h.remove());svg.querySelectorAll('.under').forEach(u=>u.classList.remove('under'));
+      const hl=el.cloneNode(true);hl.removeAttribute('data-w');hl.setAttribute('class','wc-hl');hl.setAttribute('aria-hidden','true');
+      svg.appendChild(hl);el.classList.add('under');requestAnimationFrame(()=>hl.classList.add('big'))};
+    el.onpointerleave=()=>{tip.style.display='none';el.classList.remove('under');svg.querySelectorAll('.wc-hl').forEach(h=>h.remove())}});
   const [o,lr]=L.src;
   $('wcsrc').textContent='From the lyrics of '+L.n+' songs'+(o&&lr?' ('+o+' from the Kaggle 900-song set, '+lr+' from LRCLIB)':o?' (Kaggle 900-song set)':' (LRCLIB)')+'. Size = how many of those songs use the word. Left out: common words in 14 languages (the, you, yeah, que, und…), the artist’s own name, and swear words.';
 }

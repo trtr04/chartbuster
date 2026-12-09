@@ -289,8 +289,15 @@
   .tooltip {
     position: fixed; pointer-events: none; z-index: 50; display: none;
     background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
-    border-radius: 8px; padding: 8px 10px; font-size: var(--fs-small); box-shadow: 0 6px 18px rgba(0,0,0,.15); max-width: 240px;
+    border-radius: 8px; padding: 8px 10px; font-size: var(--fs-small); box-shadow: 0 6px 18px rgba(0,0,0,.15); max-width: 280px;
   }
+  .tooltip svg { display: block; margin: 4px auto 2px; }
+  .tip-key { display: flex; gap: 12px; flex-wrap: wrap; margin: 2px 0 4px; }
+  .tip-key i { display: inline-block; width: 14px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 4px; }
+  .tip-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  .tip-table td { padding: 1px 0; }
+  .tip-table td + td { text-align: right; padding-left: 10px; }
+  .tip-table .up { color: var(--change); } .tip-table .down { color: var(--baseline); }
   .tooltip b { display: block; font-size: var(--fs-small); }
   .tooltip .muted { color: var(--text-muted); }
 
@@ -325,6 +332,15 @@
   .addchk { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-small); margin-top: 4px; cursor: pointer; color: var(--text-secondary); white-space: nowrap; }
   .addchk input { accent-color: var(--match); width: 16px; height: 16px; margin: 0; cursor: pointer; }
   .addchk.on { color: var(--text-primary); font-weight: 600; }
+  /* "Match most on" focus chips (shown once a song is picked) */
+  .focus-row { display: none; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; font-size: var(--fs-small); }
+  .focus-row.show { display: flex; }
+  .focus-row .lbl { color: var(--text-secondary); margin-right: 2px; }
+  .chip { border-radius: 999px; padding: 5px 12px; font-size: var(--fs-small); background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); }
+  .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .chip[aria-pressed="true"]::before { content: "✓ "; }
+  .chip:disabled { opacity: .45; cursor: not-allowed; }
+  .focus-note { width: 100%; color: var(--text-secondary); margin: 2px 0 0; }
   .count { color: var(--text-muted); font-weight: 400; text-transform: none; letter-spacing: 0; }
 
   /* Spider */
@@ -332,7 +348,7 @@
     text-align: center; color: var(--text-muted); padding: 28px 12px; border: 1.5px dashed var(--border); border-radius: 10px; font-size: var(--fs-small);
   }
   .empty b { display: block; color: var(--text-secondary); margin-bottom: 4px; font-size: var(--fs-body); }
-  #radar { width: 100%; max-width: 460px; height: auto; display: none; margin: 0 auto; }
+  #radar { width: 100%; max-width: 520px; height: auto; display: none; margin: 0 auto; overflow: visible; }
   .chosen { margin-top: 10px; max-height: 260px; overflow: auto; }
   .chip-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; border-radius: 6px; font-size: var(--fs-small); cursor: default; }
   .chip-row:hover { background: var(--surface-2); }
@@ -446,10 +462,10 @@
       <h2>Attributes</h2>
       <p class="sub">Uncheck one to ignore it.</p>
       <label class="pool-row">Recommend from
-        <select id="pool" aria-label="Which songs to recommend">
-          <option value="50" selected>popular songs (popularity 50+)</option>
+        <select id="pool" autocomplete="off" aria-label="Which songs to recommend">
+          <option value="50">popular songs (popularity 50+)</option>
           <option value="25">well-known songs (25+)</option>
-          <option value="0">all songs</option>
+          <option value="0" selected>all songs</option>
         </select>
         <span id="poolCount"></span>
       </label>
@@ -516,6 +532,12 @@
       <div class="player-head"><span>Now playing</span><span><a id="openSpotify" target="_blank" rel="noopener">Open in Spotify ↗</a> · <button class="ghost" id="closePlayer" style="padding:0 6px;font-size:var(--fs-small)">Close ✕</button></span></div>
       <div id="playerFrame"></div>
     </div>
+    <div class="focus-row" id="focusRow" role="group" aria-label="Match most on">
+      <span class="lbl">Match most on:</span>
+      <span id="focusChips"></span>
+      <button class="chip ghost" id="focusClear" style="display:none">Balanced</button>
+      <p class="focus-note" id="focusNote"></p>
+    </div>
     <div class="banner" id="noMatch"></div>
     <div class="results" id="results"></div>
   </section>
@@ -535,7 +557,7 @@
           <b>No songs added yet</b>
           Add a recommendation to see your profile.
         </div>
-        <svg id="radar" viewBox="0 0 360 320" role="img" aria-label="Spider chart of chosen songs"></svg>
+        <svg id="radar" viewBox="0 0 460 380" role="img" aria-label="Spider chart of chosen songs"></svg>
       </div>
       <div>
         <div class="genres" id="genres" style="display:none"></div>
@@ -589,6 +611,7 @@ const SONGS = (window.SONG_DATA || []).map((r, i) => ({
   id: i, title: r[0], artist: r[1], year: r[2],
   mood: r[3], energy: r[4], dance: r[5], acoustic: r[6], bpm: r[7], tempo: bpmToScale(r[7]), pop: r[8],
   genre: FAMILIES[r[9]], style: GENRE_LABELS[r[10]], trackId: r[11],
+  speech: r[12], instr: r[13], loud: r[14], explicit: r[15], region: r[16], labels: r[17] || [r[10]],
   _t: clean(r[0]), _a: clean(r[1]),
 }));
 const yearText = s => s.year ? ` · ${s.year}` : "";
@@ -622,18 +645,148 @@ const ATTRS = [
 const norm = (s, k) => s[k];
 const valText = (s, a) => a.key === "tempo" ? s.bpm : s[a.key];   // a song's own value, for tooltips
 
+// ---------------------------------------------------------------- "similar to this song" scoring
+// Used once a song is picked (state.baseline) and for the profile's genre picks. The slider ±tolerance
+// matching further down is still used when exploring without a song.
+// Every feature is z-scored over all songs, so a difference of 1 means the same amount on each one
+// (most songs have speechiness under 10, so raw points would never separate rap from singing).
+const SIM_FEATURES = [            // [song field, weight]
+  ["mood", 1], ["energy", 1], ["dance", 1], ["acoustic", 1],
+  ["speech", 1.5],                // rap / spoken vs. sung
+  ["instr", 1],                   // instrumental vs. vocal
+  ["bpm", 0.5],                   // low: Spotify often reports double or half the real tempo
+  ["loud", 0.5],                  // low: overlaps with energy
+];
+const SLIDER_FEATURE = { mood: 0, energy: 1, dance: 2, acoustic: 3, tempo: 6 };   // slider -> SIM_FEATURES index
+const PENALTY = {
+  family: 4,        // no genre label in common and a different family (Pop vs. Hip-hop & R&B)
+  style: 1,         // same family, no Spotify genre label in common
+  explicit: 2,      // explicit differs
+  region: 3,        // different regional label (e.g. Hindi film vs. English pop), see data/build_all_songs.py
+  perDecade: 0.5, yearMax: 2, yearUnknown: 0.5,
+};
+const Z_STATS = SIM_FEATURES.map(([k]) => {
+  const n = SONGS.length, mean = SONGS.reduce((t, s) => t + s[k], 0) / n;
+  const sd = Math.sqrt(SONGS.reduce((t, s) => t + (s[k] - mean) ** 2, 0) / n) || 1;
+  return { mean, sd };
+});
+const zOf = (i, v) => Math.max(-3, Math.min(3, (v - Z_STATS[i].mean) / Z_STATS[i].sd));   // clip outliers
+SONGS.forEach(s => { s._z = Float32Array.from(SIM_FEATURES, ([k], i) => zOf(i, s[k])); });
+
+// What to compare against: the picked song, with any slider you moved (or unchecked) taking over
+function songTarget(b) {
+  const z = Float32Array.from(b._z), w = SIM_FEATURES.map(([, wt]) => wt);
+  ATTRS.forEach(a => {
+    const i = SLIDER_FEATURE[a.key];
+    if (!state.enabled[a.key]) { w[i] = 0; return; }
+    if (Math.abs(state.target[a.key] - norm(b, a.key)) >= 1)
+      z[i] = zOf(i, a.key === "tempo" ? scaleToBpm(state.target.tempo) : state.target[a.key]);
+  });
+  return { z, w, genre: b.genre, labels: b.labels, explicit: b.explicit, region: b.region, year: b.year, skip: b };
+}
+// A profile: the average of the chosen songs (no genre: the genre picks are one per family on purpose)
+function profileTarget(chosen) {
+  const z = new Float32Array(SIM_FEATURES.length);
+  chosen.forEach(s => s._z.forEach((v, i) => z[i] += v / chosen.length));
+  const most = f => { const c = new Map(); chosen.forEach(s => c.set(f(s), (c.get(f(s)) || 0) + 1)); return [...c].sort((a, b) => b[1] - a[1])[0][0]; };
+  const years = chosen.map(s => s.year).filter(Boolean).sort((a, b) => a - b);
+  return { z, w: SIM_FEATURES.map(([, wt]) => wt), genre: null, labels: null,
+           explicit: most(s => s.explicit), region: most(s => s.region), year: years.length ? years[years.length >> 1] : null };
+}
+function simDistance(t, s) {
+  let d = 0;
+  for (let i = 0; i < t.z.length; i++) d += t.w[i] * (s._z[i] - t.z[i]) ** 2;
+  // songs that share any Spotify genre label are in the same lane (Despacito is "pop" + "latin")
+  if (t.genre && !s.labels.some(l => t.labels.includes(l))) d += s.genre !== t.genre ? PENALTY.family : PENALTY.style;
+  if (s.explicit !== t.explicit) d += PENALTY.explicit;
+  if (s.region !== t.region) d += PENALTY.region;
+  d += t.year && s.year ? Math.min(PENALTY.yearMax, Math.abs(s.year - t.year) / 10 * PENALTY.perDecade) : PENALTY.yearUnknown;
+  return Math.sqrt(d);
+}
+const simPct = d => Math.round(100 * Math.exp(-d * d / 8));          // ~95% for a near-twin, ~60% at distance 2
+// other versions of the picked song (same artist, one title contains the other) are left out
+const sameSong = (a, b) => a === b || (a._a === b._a && (a._t.startsWith(b._t) || b._t.startsWith(a._t)));
+const SIMILAR_TOP = 30;
+
+// "Match most on": the user can say which fields matter most. Category fields become a must-match
+// filter; audio fields get 4x their weight. Every other field still counts at its normal weight, and
+// candidates are first limited to the songs closest to the picked song overall (the closeness guard),
+// so focusing on one field never pulls in songs that are otherwise far from it.
+const FOCUS_BOOST = 4;
+const FOCUS = [
+  { key: "genre",  label: "Genre",             keep: (s, b) => s.genre === b.genre },
+  { key: "region", label: "Language / region", keep: (s, b) => s.region === b.region,
+    title: "Approximate: based on Spotify's regional genre labels (e.g. Hindi film, K-pop, Latin)" },
+  { key: "era",    label: "Era (±10 years)",   keep: (s, b) => !b.year || (s.year && Math.abs(s.year - b.year) <= 10),
+    usable: b => !!b.year },
+  { key: "mood",     label: "Mood",            feat: 0 },
+  { key: "energy",   label: "Energy",          feat: 1 },
+  { key: "dance",    label: "Danceability",    feat: 2 },
+  { key: "acoustic", label: "Acoustic sound",  feat: 3 },
+  { key: "vocals",   label: "Rapped vs. sung", feat: 4 },
+  { key: "tempo",    label: "Tempo",           feat: 6 },
+];
+const GUARD_STEPS = [400, 1500, Infinity];   // closest-overall songs considered; widened only if filters leave too few
+
+function similarMatches(b) {
+  const t = songTarget(b);
+  const cands = POOL.filter(s => !sameSong(s, b)).map(s => ({ s, d0: simDistance(t, s) }))
+    .sort((x, y) => x.d0 - y.d0 || y.s.pop - x.s.pop);
+  const on = FOCUS.filter(f => state.focus.has(f.key) && (!f.usable || f.usable(b)));
+  state.focusGuard = null;
+  if (!on.length) return cands.slice(0, SIMILAR_TOP).map(m => ({ s: m.s, ok: true, d: m.d0, score: simPct(m.d0) }));
+
+  const filters = on.filter(f => f.keep);
+  const tf = { ...t, w: t.w.slice() };
+  on.filter(f => f.feat !== undefined).forEach(f => { tf.w[f.feat] *= FOCUS_BOOST; });
+  let kept = [], guard = GUARD_STEPS[0];
+  for (guard of GUARD_STEPS) {
+    kept = cands.slice(0, guard).filter(m => filters.every(f => f.keep(m.s, b)));
+    if (kept.length >= 10) break;
+  }
+  state.focusGuard = { guard, found: kept.length };
+  return kept.map(m => ({ s: m.s, d: simDistance(tf, m.s) }))
+    .sort((x, y) => x.d - y.d || y.s.pop - x.s.pop).slice(0, SIMILAR_TOP)
+    .map(m => ({ ...m, ok: true, score: simPct(m.d) }));
+}
+
+function renderFocus() {
+  const row = $("focusRow"), b = state.baseline;
+  row.classList.toggle("show", !!b);
+  if (!b) return;
+  $("focusChips").innerHTML = FOCUS.map(f => {
+    const usable = !f.usable || f.usable(b);
+    return `<button class="chip" data-focus="${f.key}" aria-pressed="${state.focus.has(f.key) && usable}" ${usable ? "" : "disabled"}
+      title="${usable ? (f.title || "") : "This song has no release year"}">${f.label}</button>`;
+  }).join(" ");
+  $("focusChips").querySelectorAll("[data-focus]").forEach(c => c.onclick = () => {
+    const k = c.dataset.focus;
+    state.focus.has(k) ? state.focus.delete(k) : state.focus.add(k);
+    renderFocus(); update();
+  });
+  $("focusClear").style.display = state.focus.size ? "" : "none";
+  const names = FOCUS.filter(f => state.focus.has(f.key) && (!f.usable || f.usable(b))).map(f => f.label.replace(/ \(.*\)/, "").toLowerCase());
+  const g = state.focusGuard;
+  $("focusNote").textContent = !names.length
+    ? "Balanced: every field counts. Pick one or more to put them first."
+    : `Putting ${names.join(" and ")} first, among songs that stay close to “${b.title}” overall.` +
+      (g && g.guard === Infinity ? " Few close songs share those, so some results are further away." : "");
+}
+
 // ---------------------------------------------------------------- state
 const state = {
   target: { mood: 70, energy: 60, dance: 60, acoustic: 30, tempo: 50 },
   enabled: { mood: true, energy: true, dance: true, acoustic: false, tempo: false },
   tol: 20,
-  minPop: 50,
+  minPop: 0,
   baseline: null,
   matches: [],
   chosen: new Map(),   // id -> "played" | "added"
   hoverId: null,
   playing: null,
   steps: new Set(),
+  focus: new Set(),     // "Match most on" fields, see FOCUS
+  focusGuard: null,
 };
 const $ = id => document.getElementById(id);
 // Artists with a page in artist-profiles.html (20+ tracks); others stay plain text.
@@ -832,6 +985,7 @@ function setBaseline(s, isReset) {
   animateTo(vals);
   toast(isReset ? `Sliders reset to “${s.title}”` : `Sliders set to “${s.title}”`);
 }
+$("focusClear").addEventListener("click", () => { state.focus.clear(); renderFocus(); update(); });
 $("clearBaseline").addEventListener("click", () => { state.baseline = null; $("baselinePill").style.display = "none"; syncSliders(); update(); });
 
 function showError(q) {
@@ -849,6 +1003,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") hideError();
 
 // ---------------------------------------------------------------- matching
 function computeMatches() {
+  if (state.baseline) return similarMatches(state.baseline);
   const keys = ATTRS.map(a => a.key).filter(k => state.enabled[k]);
   if (!keys.length) return [];
   return POOL.map(s => {
@@ -864,7 +1019,10 @@ function nearestOverall() {
 }
 
 function update() {
+  // the ±tolerance only applies to slider matching, so hide it while a song is picked
+  document.querySelector("details.advanced").style.display = state.baseline ? "none" : "";
   const m = computeMatches();
+  renderFocus();
   const banner = $("noMatch"), res = $("results");
   if (m.length === 0) {
     // step ② fail: nothing matches — keep previous results, but mark them stale
@@ -883,7 +1041,9 @@ function update() {
   banner.className = "banner";
   res.classList.remove("stale");
   state.matches = m;
-  $("matchCount").textContent = `· ${m.length.toLocaleString()} found`;
+  $("matchCount").textContent = state.baseline
+    ? `· top ${m.length} similar to “${state.baseline.title}”`
+    : `· ${m.length.toLocaleString()} found`;
   renderResults();
   renderScatter(false);
 }
@@ -1181,19 +1341,74 @@ function renderScatter(stale) {
   $("zoomIn").disabled = spanX() <= MIN_SPAN + 0.01 && spanY() <= MIN_SPAN + 0.01;
   svg.setAttribute("aria-label", `Scatter plot of songs: ${xa.label} across, ${ya.label} up${zoomed ? `, zoomed ${zoomLevel().toFixed(1)} times` : ""}. Plus and minus keys zoom, arrow keys pan.`);
 }
-function showTip(e, s) {
-  const t = $("tip");
-  t.innerHTML = `<b>${s.title}</b><span class="muted">${s.artist}${yearText(s)} · ${s.style}</span><br>` +
-    ATTRS.map(a => `${a.label}: ${valText(s, a)}`).join("<br>") + `<br>Popularity: ${s.pop}` +
-    `<br><span class="muted">Click to use as baseline</span>`;
-  t.style.display = "block";
-  const w = t.offsetWidth;
-  t.style.left = Math.min(window.innerWidth - w - 8, e.clientX + 14) + "px";
-  t.style.top = (e.clientY + 14) + "px";
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+let mapHover = false;   // true while the map tooltip is driving the spider chart's "hovered" outline
+// Mini spider chart for the map tooltip: the hovered song against the searched song (and your
+// chart's average, if you have one), so you can compare scores while exploring the map.
+function miniRadar(seriesList, W = 250, H = 170) {
+  const cx = W / 2, cy = H / 2 + 2, R = 58, n = ATTRS.length;
+  const ang = i => -Math.PI / 2 + i * 2 * Math.PI / n;
+  const pt = (i, v) => [cx + Math.cos(ang(i)) * R * v / 100, cy + Math.sin(ang(i)) * R * v / 100];
+  const poly = vals => vals.map((v, i) => pt(i, v).map(c => c.toFixed(1)).join(",")).join(" ");
+  let g = "";
+  [50, 100].forEach(r => g += `<polygon points="${poly(ATTRS.map(() => r))}" fill="none" stroke="var(--grid)"/>`);
+  ATTRS.forEach((a, i) => {
+    const [ex, ey] = pt(i, 100), [lx, ly] = pt(i, 122);
+    const anchor = Math.abs(lx - cx) < 6 ? "middle" : lx > cx ? "start" : "end";
+    g += `<line x1="${cx}" y1="${cy}" x2="${ex}" y2="${ey}" stroke="var(--grid)"/>` +
+         `<text x="${lx}" y="${ly + 4}" font-size="11" fill="var(--text-secondary)" text-anchor="${anchor}">${(a.short || a.label).replace(" (BPM)", "")}</text>`;
+  });
+  seriesList.forEach(sr => g += `<polygon points="${poly(sr.vals)}" fill="${sr.color}" fill-opacity="${sr.fill || 0}" stroke="${sr.color}" stroke-width="2" ${sr.dash ? `stroke-dasharray="${sr.dash}"` : ""} stroke-linejoin="round"/>`);
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${g}</svg>`;
 }
-function hideTip() { $("tip").style.display = "none"; }
+function showTip(e, s) {
+  const t = $("tip"), b = state.baseline && state.baseline !== s ? state.baseline : null;
+  const chosen = [...state.chosen.keys()].map(id => SONGS[id]);
+  const vals = x => ATTRS.map(a => norm(x, a.key));
+  const series = [];
+  if (chosen.length) series.push({ vals: ATTRS.map(a => chosen.reduce((t, c) => t + norm(c, a.key), 0) / chosen.length), color: "var(--match)", fill: 0.12 });
+  if (b) series.push({ vals: vals(b), color: "var(--baseline)", dash: "4 3" });
+  series.push({ vals: vals(s), color: "var(--text-primary)", fill: 0.08 });
+  const key = `<div class="tip-key"><span><i style="border-color:var(--text-primary)"></i>This song</span>` +
+    (b ? `<span><i style="border-color:var(--baseline);border-top-style:dashed"></i>“${esc(b.title.slice(0, 18))}”</span>` : "") +
+    (chosen.length ? `<span><i style="border-color:var(--match)"></i>Your chart</span>` : "") + `</div>`;
+  const rows = ATTRS.map(a => {
+    const v = valText(s, a);
+    if (!b) return `<tr><td>${a.label}</td><td>${v}</td></tr>`;
+    const bv = valText(b, a), d = v - bv;
+    return `<tr><td>${a.label}</td><td>${v}</td><td class="${d > 0 ? "up" : d < 0 ? "down" : ""}">${d > 0 ? "+" : ""}${d === 0 ? "same" : d}</td></tr>`;
+  }).join("");
+  t.innerHTML = `<b>${esc(s.title)}</b><span class="muted">${esc(s.artist)}${yearText(s)} · ${s.style} · popularity ${s.pop}</span>` +
+    miniRadar(series) + key +
+    `<table class="tip-table">${b ? `<tr class="muted"><td></td><td>song</td><td>vs. searched</td></tr>` : ""}${rows}</table>` +
+    `<span class="muted">Click to use as baseline</span>`;
+  t.style.display = "block";
+  const w = t.offsetWidth, h = t.offsetHeight;
+  t.style.left = Math.min(window.innerWidth - w - 8, e.clientX + 14) + "px";
+  const navH = (document.querySelector(".sb")?.getBoundingClientRect().bottom || 0) + 8;   // stay below the sticky top bar
+  const below = e.clientY + 14, above = e.clientY - h - 14;
+  t.style.top = Math.max(navH, below + h <= window.innerHeight - 8 ? below : above >= navH ? above : window.innerHeight - h - 8) + "px";
+  if (state.hoverId !== s.id) { state.hoverId = s.id; mapHover = true; renderRadar(); }   // also shown on the big spider chart
+}
+function hideTip() {
+  $("tip").style.display = "none";
+  if (mapHover) { mapHover = false; state.hoverId = null; renderRadar(); }
+}
 
 // ---------------------------------------------------------------- spider chart (step ③)
+// The spider chart shows every feature the recommender compares (SIM_FEATURES), each on 0-100.
+// `get` gives the plotted 0-100 value; `raw` and `fmt` give the number shown in labels and the table.
+const clamp100 = v => Math.max(0, Math.min(100, v));
+const RADAR_AXES = [
+  { key: "mood",     label: "Mood",          get: s => s.mood },
+  { key: "energy",   label: "Energy",        get: s => s.energy },
+  { key: "dance",    label: "Danceability",  get: s => s.dance },
+  { key: "acoustic", label: "Acousticness",  get: s => s.acoustic },
+  { key: "speech",   label: "Spoken words",  get: s => s.speech },
+  { key: "instr",    label: "Instrumental",  get: s => s.instr },
+  { key: "tempo",    label: "Tempo",         get: s => s.tempo, raw: s => s.bpm, fmt: v => Math.round(v) + " BPM", toRaw: scaleToBpm },
+  { key: "loud",     label: "Loudness",      get: s => clamp100((s.loud + 30) / 30 * 100), raw: s => s.loud, fmt: v => Math.round(v) + " dB", toRaw: v => v * 30 / 100 - 30 },
+];
 function renderRadar() {
   const svg = $("radar"), chosen = [...state.chosen.keys()].map(id => SONGS[id]);
   const has = chosen.length > 0;
@@ -1204,41 +1419,48 @@ function renderRadar() {
   if (!has) return;
   markStep("spider");
 
-  const cx = 180, cy = 162, R = 100, n = ATTRS.length;
+  const AX = RADAR_AXES, n = AX.length;
+  const W = 460, H = 380, cx = W / 2, cy = H / 2, R = 118;   // room on every side for the axis names
   const ang = i => -Math.PI / 2 + i * 2 * Math.PI / n;
   const pt = (i, v) => [cx + Math.cos(ang(i)) * R * v / 100, cy + Math.sin(ang(i)) * R * v / 100];
-  const poly = vals => vals.map((v, i) => pt(i, v).join(",")).join(" ");
+  const poly = vals => vals.map((v, i) => pt(i, v).map(c => c.toFixed(1)).join(",")).join(" ");
+  const vals = x => AX.map(a => a.get(x));
+  const shown = (a, list) => {   // average in real units, for labels
+    const v = list.reduce((t, x) => t + (a.raw ? a.raw(x) : a.get(x)), 0) / list.length;
+    return a.fmt ? a.fmt(v) : Math.round(v);
+  };
   let g = "";
-  [25, 50, 75, 100].forEach(r => g += `<polygon points="${poly(ATTRS.map(() => r))}" fill="none" stroke="var(--grid)"/>`);
-  ATTRS.forEach((a, i) => {
-    const [ex, ey] = pt(i, 100), [lx, ly] = pt(i, 128);
-    g += `<line x1="${cx}" y1="${cy}" x2="${ex}" y2="${ey}" stroke="var(--grid)"/>`;
+  [25, 50, 75, 100].forEach(r => g += `<polygon points="${poly(AX.map(() => r))}" fill="none" stroke="var(--grid)"/>`);
+  const avg = AX.map(a => chosen.reduce((t, s) => t + a.get(s), 0) / chosen.length);
+  // axis name with your profile's value under it (outside the chart, so small values don't pile up in the middle)
+  AX.forEach((a, i) => {
+    const [ex, ey] = pt(i, 100), [lx, ly] = pt(i, 114);
     const anchor = Math.abs(lx - cx) < 8 ? "middle" : lx > cx ? "start" : "end";
-    g += `<text x="${lx}" y="${ly + 4}" font-size="14" font-weight="600" fill="var(--text-primary)" text-anchor="${anchor}">${a.short || a.label}</text>`;
+    const y0 = ly < cy - R * 0.9 ? ly - 20 : ly > cy + R * 0.9 ? ly + 12 : ly - 3;   // first line's baseline
+    g += `<line x1="${cx}" y1="${cy}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="var(--grid)"/>` +
+         `<text x="${lx.toFixed(1)}" y="${y0.toFixed(1)}" font-size="14" font-weight="600" fill="var(--text-primary)" text-anchor="${anchor}">${a.label}</text>` +
+         `<text x="${lx.toFixed(1)}" y="${(y0 + 16).toFixed(1)}" font-size="13" font-weight="700" fill="var(--match-ink, var(--text-secondary))" text-anchor="${anchor}">${shown(a, chosen)}</text>`;
   });
-  const avg = ATTRS.map(a => chosen.reduce((t, s) => t + norm(s, a.key), 0) / chosen.length);
-  const series = [];
-  series.push({ vals: avg, color: "var(--match)", fill: 0.2 });
-  if (state.baseline) series.push({ vals: ATTRS.map(a => norm(state.baseline, a.key)), color: "var(--baseline)", fill: 0, dash: "5 4", dots: false });
-  series.push({ vals: ATTRS.map(a => state.target[a.key]), color: "var(--change)", fill: 0, dots: false });
+  const b = state.baseline;
+  // your target: the slider values where there is a slider, otherwise the searched song (what the recommender uses)
+  const target = AX.map((a, i) => a.key in state.target ? state.target[a.key] : b ? a.get(b) : avg[i]);
+  const series = [{ vals: avg, color: "var(--match)", fill: 0.2 }];
+  if (b) series.push({ vals: vals(b), color: "var(--baseline)", fill: 0, dash: "5 4", dots: false });
+  series.push({ vals: target, color: "var(--change)", fill: 0, dots: false });
   const hov = state.hoverId != null ? SONGS[state.hoverId] : null;
-  if (hov) series.push({ vals: ATTRS.map(a => norm(hov, a.key)), color: "var(--text-secondary)", fill: 0.06, dots: false });
+  if (hov) series.push({ vals: vals(hov), color: "var(--text-secondary)", fill: 0.06, dots: false });
   series.forEach(sr => {
     g += `<polygon points="${poly(sr.vals)}" fill="${sr.color}" fill-opacity="${sr.fill}" stroke="${sr.color}" stroke-width="2" ${sr.dash ? `stroke-dasharray="${sr.dash}"` : ""} stroke-linejoin="round"/>`;
-    if (sr.dots !== false) sr.vals.forEach((v, i) => { const [x, y] = pt(i, v); g += `<circle cx="${x}" cy="${y}" r="4" fill="${sr.color}" stroke="var(--surface-1)" stroke-width="2"/>`; });
+    if (sr.dots !== false) sr.vals.forEach((v, i) => { const [x, y] = pt(i, v); g += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="${sr.color}" stroke="var(--surface-1)" stroke-width="2"/>`; });
   });
-  // direct value labels on the profile only
-  avg.forEach((v, i) => {
-    const [x, y] = pt(i, Math.min(Math.max(v, 18) + 12, 110));
-    g += `<text x="${x}" y="${y + 4}" font-size="13" font-weight="700" text-anchor="middle" fill="var(--text-primary)" paint-order="stroke" stroke="var(--surface-1)" stroke-width="3">${ATTRS[i].fmt(v)}</text>`;
-  });
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.innerHTML = g;
-  $("lgBaseline").style.display = state.baseline ? "inline-flex" : "none";
+  $("lgBaseline").style.display = b ? "inline-flex" : "none";
   $("lgHover").style.display = hov ? "inline-flex" : "none";
   if (hov) $("lgHoverName").textContent = hov.title;
 
-  $("radarTable").innerHTML = `<table><tr><th>Attribute</th><th>Your profile</th>${state.baseline ? "<th>Baseline</th>" : ""}</tr>` +
-    ATTRS.map((a, i) => `<tr><td>${a.label}</td><td>${a.fmt(avg[i])}</td>${state.baseline ? `<td>${a.fmt(norm(state.baseline, a.key))}</td>` : ""}</tr>`).join("") + "</table>";
+  $("radarTable").innerHTML = `<table><tr><th>Feature</th><th>Your profile</th>${b ? "<th>Searched song</th>" : ""}</tr>` +
+    AX.map(a => `<tr><td>${a.label}</td><td>${shown(a, chosen)}</td>${b ? `<td>${shown(a, [b])}</td>` : ""}</tr>`).join("") + "</table>";
 }
 function renderProfile() {
   const chosen = [...state.chosen.keys()].map(id => SONGS[id]);
@@ -1262,16 +1484,15 @@ function renderGenres(chosen) {
 }
 
 // ---------------------------------------------------------------- profile-based recommendations, one per genre
-function profileVector(chosen) { return ATTRS.map(a => chosen.reduce((t, s) => t + s[a.key], 0) / chosen.length); }
 function renderMore(chosen) {
   const box = $("more");
   if (!chosen.length) { box.style.display = "none"; return; }
-  const avg = profileVector(chosen), mine = new Set(chosen.map(s => s.genre));
+  const t = profileTarget(chosen), mine = new Set(chosen.map(s => s.genre));
   const picks = GENRES.map(g => {
-    const best = POOL.filter(s => s.genre === g && !state.chosen.has(s.id))
-      .map(s => ({ s, d: Math.sqrt(ATTRS.reduce((t, a, i) => t + (s[a.key] - avg[i]) ** 2, 0) / ATTRS.length) }))
+    const best = POOL.filter(s => s.genre === g && !state.chosen.has(s.id) && !chosen.some(c => sameSong(c, s)))
+      .map(s => ({ s, d: simDistance(t, s) }))
       .sort((a, b) => a.d - b.d || b.s.pop - a.s.pop)[0];
-    return best && { ...best, score: Math.max(0, Math.round(100 - best.d * 1.6)) };
+    return best && { ...best, score: simPct(best.d) };
   }).filter(Boolean).sort((a, b) => b.score - a.score);
   $("gcards").innerHTML = picks.map(({ s, score }) => {
     const playing = state.playing && state.playing.id === s.id, isNew = !mine.has(s.genre);
