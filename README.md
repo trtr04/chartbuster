@@ -2,7 +2,7 @@
 
 An interactive prototype for exploring music taste by **audio attributes** (mood, energy, danceability, acousticness, tempo) rather than by genre or artist.
 
-Two more pages: **Artist profiles** (`artist-profiles.html`), and **Distributions & keys** (`key-wheel.html`): ridgeline charts of how song attributes are spread out, followed by *Études in twelve keys*, a circle of fifths showing which keys popular songs use.
+Two more pages: **Artist profiles** (`artist-profiles.html`), and **Distributions & keys** (`key-wheel.html`): ridgeline charts of how song attributes are spread out, and *Études in twelve keys*, a circle of fifths showing which keys popular songs use.
 
 You search for a song you like, adjust its attributes, get song recommendations, and build a **spider chart** of your style from the songs you choose.
 
@@ -84,7 +84,7 @@ The page has two parts, top to bottom.
 
 **2. Études in twelve keys** (below the ridgelines):
 
-A circle of fifths built from about 90k Spotify tracks. Open the page from the top bar; *Skip to Études in twelve keys ↓* jumps past the ridgelines.
+A circle of fifths built from about 90k Spotify tracks. Open the page from the top bar; the link under the ridgelines jumps to the Études.
 
 - **Outer ring = major keys, inner ring = their relative minors.** Bar length is the share of songs in that key; both rings use the same scale.
 - Every song is counted (the popularity filter was removed to keep the page simple).
@@ -160,7 +160,7 @@ cd eda && SPOTIFY_YEAR_CSV=path/to/dataset_with_year_filled.csv jupyter nbconver
 ├── index.html                 # Redirects to style-explorer.html (GitHub Pages entry)
 ├── style-explorer.html        # Style Explorer: HTML, CSS and JS
 ├── artist-profiles.html       # Artist profiles page
-├── key-wheel.html             # Distributions & keys: ridgelines + circle of fifths
+├── key-wheel.html             # Distributions & keys: ridgelines, circle of fifths
 ├── data/
 │   ├── clean_years.py         # Shared cleaning: one row per song, cleaned release year
 │   ├── all_songs.js           # Every song (window.SONG_DATA), for the Style Explorer
