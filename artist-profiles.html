@@ -95,7 +95,17 @@
   .hero { text-align: center; padding: 28px 0 24px; }
   .hero .kicker { font-size: var(--fs-small); font-weight: 600; color: var(--text-muted); margin: 0 0 6px; }
   .hero h1 { font-size: var(--fs-title); line-height: 1.15; margin: 0 0 18px; letter-spacing: -0.02em; }
-  .search-row { display: flex; gap: 8px; max-width: 640px; margin: 0 auto; }
+  .search-row { display: flex; gap: 8px; max-width: 640px; margin: 0 auto; position: relative; z-index: 10; }
+  /* suggestion list, same look as the Style Explorer search */
+  .suggest { position: absolute; top: 56px; left: 0; right: 0; z-index: 20; display: none; text-align: left;
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.12); max-height: 320px; overflow: auto; }
+  .suggest div { padding: 8px 12px; cursor: pointer; }
+  .suggest div:hover, .suggest div.active { background: var(--surface-2); }
+  .suggest small { color: var(--text-muted); }
+  .suggest .none { cursor: default; color: var(--text-muted); }
+  .suggest .none:hover { background: none; }
+  .suggest mark { background: none; color: inherit; font-weight: 700; }
   .search-row input { flex: 1; min-width: 0; font: inherit; font-size: 18px; padding: 14px 18px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-primary); }
   .search-row button { border-radius: 12px; padding: 0 20px; }
   .miss { background: var(--warn-bg); color: var(--warn-ink); border-radius: 8px; padding: 10px 14px; margin: 0 0 16px; font-size: var(--fs-small); display: none; }
@@ -176,8 +186,10 @@
     <p class="kicker" id="kick">Artist profile</p>
     <h1 id="nm"></h1>
     <div class="search-row">
-      <input id="q" list="dl" type="search" placeholder="🔍  Search artists" aria-label="Search for an artist" autocomplete="off"><datalist id="dl"></datalist>
+      <input id="q" type="search" placeholder="🔍  Search artists" aria-label="Search for an artist" autocomplete="off"
+        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest">
       <button class="primary" id="rnd">Random artist</button>
+      <div class="suggest" id="suggest" role="listbox"></div>
     </div>
   </header>
   <main>
@@ -207,7 +219,6 @@ const D=window.ARTIST_DATA,A=D.A,names=Object.keys(D.art).sort((a,b)=>a.localeCo
 const $=id=>document.getElementById(id),tip=$('tip');
 document.querySelectorAll('.nCmp').forEach(e=>e.textContent=D.N.toLocaleString());
 $('q').placeholder='🔍  Search '+names.length.toLocaleString()+' artists (10+ songs each)';
-$('dl').innerHTML=names.map(n=>'<option value="'+n.replace(/"/g,'&quot;')+'">').join('');
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
 const tp=p=>p>=.5?'top '+Math.max(1,Math.round((1-p)*100))+'%':'bottom '+Math.max(1,Math.round(p*100))+'%';
 function show(n){const a=D.art[n];if(!a)return;$('q').value=n;history.replaceState(null,'','?artist='+encodeURIComponent(n));$('miss').style.display='none';
@@ -263,7 +274,34 @@ function drawCloud(n){
   const [o,lr]=L.src;
   $('wcsrc').textContent='From the lyrics of '+L.n+' songs'+(o&&lr?' ('+o+' from the Kaggle 900-song set, '+lr+' from LRCLIB)':o?' (Kaggle 900-song set)':' (LRCLIB)')+'. Size = how many of those songs use the word. Left out: common words in 14 languages (the, you, yeah, que, und…), the artist’s own name, and swear words.';
 }
-$('q').onchange=e=>show(e.target.value);
+// Artist search with a suggestion list (same look and keys as the Style Explorer search):
+// exact name first, then names with a word starting with the text, then anywhere; ties by song count.
+const norm=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const keyed=names.map(n=>({n,k:norm(n)}));
+let sugIdx=-1;
+function findArtists(q){const c=norm(q.trim());if(!c)return[];
+  const rank=x=>x.k===c?0:(' '+x.k).includes(' '+c)?1:2;
+  return keyed.filter(x=>x.k.includes(c)).sort((a,b)=>rank(a)-rank(b)||D.art[b.n].n-D.art[a.n].n).slice(0,8).map(x=>x.n)}
+function hl(n,q){const i=norm(n).indexOf(norm(q.trim()));return i<0?esc(n):esc(n.slice(0,i))+'<mark>'+esc(n.slice(i,i+q.trim().length))+'</mark>'+esc(n.slice(i+q.trim().length))}
+function closeSug(){$('suggest').style.display='none';$('q').setAttribute('aria-expanded','false');sugIdx=-1}
+function renderSug(){const q=$('q').value,box=$('suggest');sugIdx=-1;
+  if(!q.trim()){closeSug();return}
+  const list=findArtists(q);
+  box.innerHTML=list.length?list.map((n,i)=>{const a=D.art[n];return '<div role="option" id="sg'+i+'" data-n="'+esc(n).replace(/"/g,'&quot;')+'">'+hl(n,q)+' <small>· '+a.n+' songs'+(a.y?' · '+(a.y[0]===a.y[1]?a.y[0]:a.y[0]+'–'+a.y[1]):'')+'</small></div>'}).join('')
+    :'<div class="none">No artist with 10+ songs matches “'+esc(q.trim())+'”.</div>';
+  box.style.display='block';$('q').setAttribute('aria-expanded','true');
+  box.querySelectorAll('[data-n]').forEach(d=>d.addEventListener('mousedown',e=>{e.preventDefault();pick(d.dataset.n)}))}
+function pick(n){closeSug();show(n);$('q').blur()}
+$('q').addEventListener('input',renderSug);
+$('q').addEventListener('focus',()=>$('q').select());
+$('q').addEventListener('blur',()=>setTimeout(closeSug,100));
+$('q').addEventListener('keydown',e=>{const items=[...$('suggest').querySelectorAll('[data-n]')];
+  if(e.key==='ArrowDown'&&items.length){sugIdx=(sugIdx+1)%items.length;e.preventDefault()}
+  else if(e.key==='ArrowUp'&&items.length){sugIdx=(sugIdx-1+items.length)%items.length;e.preventDefault()}
+  else if(e.key==='Enter'){e.preventDefault();const it=items[sugIdx]||items[0];if(it)pick(it.dataset.n);return}
+  else if(e.key==='Escape'){closeSug();return}
+  items.forEach((it,i)=>it.classList.toggle('active',i===sugIdx));
+  $('q').setAttribute('aria-activedescendant',sugIdx>=0?'sg'+sugIdx:'')});
 const curTheme=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
 function syncTheme(){const d=curTheme()==='dark';$('themeIco').textContent=d?'☀':'☾';$('themeLbl').textContent=d?'Light':'Dark';$('themeToggle').setAttribute('aria-label',d?'Switch to light mode':'Switch to dark mode')}
 $('themeToggle').onclick=()=>{const n=curTheme()==='dark'?'light':'dark';document.documentElement.dataset.theme=n;try{localStorage.setItem('cb-theme',n)}catch(e){}syncTheme()};

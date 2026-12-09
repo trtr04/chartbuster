@@ -169,7 +169,27 @@
   .rl-peak-l { fill: var(--color-fg); font-size: 12px; font-family: var(--font-anthropic-sans); paint-order: stroke; stroke: var(--color-panel); stroke-width: 4px; stroke-linejoin: round; }
   .rl-controls { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); align-items: end; }
   .rl-field { display: flex; flex-direction: column; gap: var(--cds-gap-xs); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
-  .rl-multi { min-width: 200px; height: 7.5em; background-color: var(--color-panel); color: var(--color-fg); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); font-family: var(--font-anthropic-sans); font-size: var(--cds-font-size-caption); padding: var(--cds-pad-xs); }
+  /* genre picker: removable chips plus a type-to-add search (same dropdown look as the Style Explorer search) */
+  .gp-field { flex: 1 1 100%; }
+  .gp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px; background: var(--color-panel);
+    border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); }
+  .gp-chips { display: contents; }
+  .gp-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px 4px 12px; border-radius: 999px;
+    background: var(--color-fg); color: var(--color-panel); font-size: 14px; font-family: var(--font-anthropic-sans); }
+  .gp-chip button { all: unset; cursor: pointer; width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center;
+    font-size: 15px; line-height: 1; opacity: .75; }
+  .gp-chip button:hover, .gp-chip button:focus-visible { opacity: 1; background: color-mix(in srgb, var(--color-panel) 25%, transparent); }
+  .gp-add { position: relative; flex: 1 1 160px; }
+  .gp-add input { width: 100%; box-sizing: border-box; border: 0; background: transparent; color: var(--color-fg);
+    font: 14px var(--font-anthropic-sans); padding: 6px 8px; outline: none; }
+  .gp-add input:disabled { cursor: not-allowed; }
+  .gp-suggest { position: absolute; top: calc(100% + 6px); left: 0; min-width: 240px; z-index: 30; display: none;
+    background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.12); max-height: 260px; overflow: auto; font: 14px var(--font-anthropic-sans); color: var(--color-fg); }
+  .gp-suggest div { padding: 8px 12px; cursor: pointer; }
+  .gp-suggest div:hover, .gp-suggest div.active { background: color-mix(in srgb, var(--color-fg) 8%, transparent); }
+  .gp-suggest .none { cursor: default; color: var(--color-fg-muted); }
+  .gp-suggest mark { background: none; color: inherit; font-weight: 700; }
   .rl-hint { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
   .rl-note { margin: 0; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
   .rl-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); }
@@ -254,10 +274,17 @@
     <label class="rl-field" data-show="attributes" hidden>Genre
       <select class="dash-select" id="ctl-sgenre" data-param="sgenre" aria-label="Spotify genre" data-draw="sgenre-options" data-source="spotify_bins"></select>
     </label>
-    <label class="rl-field" data-show="compare" hidden>Genres to compare (up to 12)
-      <select class="rl-multi" id="ctl-sgenres" multiple aria-label="Spotify genres to compare" data-draw="sgenres-options" data-source="spotify_bins"></select>
-      <span class="rl-hint">Ctrl- or ⌘-click to pick several</span>
-    </label>
+    <div class="rl-field gp-field" data-show="compare" hidden>
+      <span id="gp-label">Genres to compare <span id="gp-count" class="rl-hint"></span></span>
+      <div class="gp" data-draw="genre-picker" data-source="spotify_bins" role="group" aria-labelledby="gp-label">
+        <div class="gp-chips" id="gp-chips"></div>
+        <div class="gp-add">
+          <input id="gp-input" type="search" autocomplete="off" placeholder="+ Add a genre…" aria-label="Add a genre to compare"
+            role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="gp-suggest">
+          <div class="gp-suggest" id="gp-suggest" role="listbox"></div>
+        </div>
+      </div>
+    </div>
     <label class="rl-field" data-show="compare eras" hidden>Attribute
       <select class="dash-select" id="ctl-attr" data-param="attr" aria-label="Attribute">
         <option value="danceability">Danceability (still ↔ danceable)</option>
@@ -400,12 +427,49 @@ document.querySelectorAll('select[data-param]').forEach((sel) => {
   const name = sel.getAttribute('data-param');
   sel.addEventListener('change', () => dash.setParams({ [name]: sel.value }));
 });
-document.querySelectorAll('#ctl-sgenres').forEach((sel) => {
-  sel.addEventListener('change', () => {
-    const picked = Array.from(sel.selectedOptions).map((o) => o.value).slice(0, 12);
-    if (picked.length) dash.setParams({ sgenres: picked });
+// Genre picker for "One attribute across genres": chips to remove, a search box to add (up to 12).
+const GP_MAX = 12;
+const gpGenres = () => { const b = dash.data('spotify_bins'); return b.status === 'ok' ? Array.from(new Set(b.data.map((r) => r.g))).filter((g) => g !== 'all').sort() : []; };
+const gpEsc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+let gpIdx = -1;
+function gpSet(list) { dash.setParams({ sgenres: list.slice(0, GP_MAX) }); }
+function gpClose() { const b = document.getElementById('gp-suggest'); b.style.display = 'none'; document.getElementById('gp-input').setAttribute('aria-expanded', 'false'); gpIdx = -1; }
+function gpSuggest() {
+  const inp = document.getElementById('gp-input'), box = document.getElementById('gp-suggest');
+  const q = inp.value.trim().toLowerCase(), picked = new Set(dash.params().sgenres || []);
+  const rank = (g) => (g.startsWith(q) ? 0 : 1);
+  const list = gpGenres().filter((g) => !picked.has(g) && g.includes(q)).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).slice(0, 40);
+  gpIdx = -1;
+  box.innerHTML = list.length
+    ? list.map((g, i) => { const k = g.indexOf(q); return `<div role="option" id="gpo${i}" data-g="${gpEsc(g)}">${q ? gpEsc(g.slice(0, k)) + '<mark>' + gpEsc(g.slice(k, k + q.length)) + '</mark>' + gpEsc(g.slice(k + q.length)) : gpEsc(g)}</div>`; }).join('')
+    : `<div class="none">${q ? 'No genre matches “' + gpEsc(inp.value.trim()) + '”.' : 'Every genre is already picked.'}</div>`;
+  box.style.display = 'block'; inp.setAttribute('aria-expanded', 'true');
+  box.querySelectorAll('[data-g]').forEach((d) => d.addEventListener('mousedown', (e) => { e.preventDefault(); gpAdd(d.dataset.g); }));
+}
+function gpAdd(g) {
+  const cur = dash.params().sgenres || [];
+  if (cur.length >= GP_MAX || cur.includes(g)) return;
+  const inp = document.getElementById('gp-input'); inp.value = '';
+  gpSet([...cur, g]);
+  requestAnimationFrame(() => { if (cur.length + 1 < GP_MAX) { inp.focus(); gpSuggest(); } else gpClose(); });
+}
+{
+  const inp = document.getElementById('gp-input');
+  inp.addEventListener('input', gpSuggest);
+  inp.addEventListener('focus', gpSuggest);
+  inp.addEventListener('blur', () => setTimeout(gpClose, 100));
+  inp.addEventListener('keydown', (e) => {
+    const items = [...document.querySelectorAll('#gp-suggest [data-g]')];
+    if (e.key === 'ArrowDown' && items.length) { gpIdx = (gpIdx + 1) % items.length; e.preventDefault(); }
+    else if (e.key === 'ArrowUp' && items.length) { gpIdx = (gpIdx - 1 + items.length) % items.length; e.preventDefault(); }
+    else if (e.key === 'Enter') { e.preventDefault(); const it = items[gpIdx] || items[0]; if (it) gpAdd(it.dataset.g); return; }
+    else if (e.key === 'Escape') { gpClose(); return; }
+    else if (e.key === 'Backspace' && !inp.value) { const cur = dash.params().sgenres || []; if (cur.length > 1) gpSet(cur.slice(0, -1)); return; }
+    items.forEach((it, i) => it.classList.toggle('active', i === gpIdx));
+    if (gpIdx >= 0) items[gpIdx].scrollIntoView({ block: 'nearest' });
+    inp.setAttribute('aria-activedescendant', gpIdx >= 0 ? 'gpo' + gpIdx : '');
   });
-});
+}
 
 dash.onData(() => {
   const p = dash.params();
@@ -439,11 +503,15 @@ dash.draw('sgenre-options', (sel) => {
   sel.value = dash.params().sgenre || 'all';
 });
 
-dash.draw('sgenres-options', (sel) => {
-  const b = dash.data('spotify_bins');
-  const genres = b.status === 'ok' ? Array.from(new Set(b.data.map((r) => r.g))).sort() : [];
-  const picked = new Set(dash.params().sgenres || []);
-  sel.replaceChildren(...genres.map((g) => { const o = new Option(g, g); o.selected = picked.has(g); return o; }));
+dash.draw('genre-picker', () => {
+  const picked = dash.params().sgenres || [];
+  const chips = document.getElementById('gp-chips');
+  chips.innerHTML = picked.map((g) => `<span class="gp-chip">${gpEsc(g)}<button type="button" data-rm="${gpEsc(g)}" aria-label="Remove ${gpEsc(g)}" ${picked.length < 2 ? 'disabled title="Keep at least one genre"' : ''}>×</button></span>`).join('');
+  chips.querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', () => gpSet(picked.filter((g) => g !== b.dataset.rm))));
+  document.getElementById('gp-count').textContent = `(${picked.length} of ${GP_MAX})`;
+  const inp = document.getElementById('gp-input');
+  inp.disabled = picked.length >= GP_MAX;
+  inp.placeholder = picked.length >= GP_MAX ? 'Remove one to add another' : '+ Add a genre…';
 });
 
 window.RL = {
