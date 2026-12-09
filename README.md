@@ -2,7 +2,7 @@
 
 An interactive prototype for exploring music taste by **audio attributes** (mood, energy, danceability, acousticness, tempo) rather than by genre or artist.
 
-Two more pages: **Artist profiles** (`artist-profiles.html`), and **Distributions & keys** (`key-wheel.html`): ridgeline charts of how song attributes are spread out, and *Études in twelve keys*, a circle of fifths showing which keys popular songs use.
+Two more pages: **Artist profiles** (`artist-profiles.html`), and **Distributions & keys** (`key-wheel.html`): ridgeline charts of how song attributes are spread out, and *Which keys do songs use?*, a circle of fifths showing which keys songs use.
 
 You search for a song you like, adjust its attributes, get song recommendations, and build a **spider chart** of your style from the songs you choose.
 
@@ -82,13 +82,13 @@ The page has two parts, top to bottom.
 - Hover for counts, median, middle half, and the share of songs below the cursor. *How to read this chart* explains the scaling.
 - Data: `data/ridgelines.js` (about 3.4 MB, songs binned 50 ways per attribute), built by `data/build_ridgelines.py`. Uses d3 from a CDN.
 
-**2. Études in twelve keys** (below the ridgelines):
+**2. Which keys do songs use?** (below the ridgelines):
 
-A circle of fifths built from about 90k Spotify tracks. Open the page from the top bar; the link under the ridgelines jumps to the Études.
+A circle of fifths built from the same 77,291 songs as the other pages (re-releases merged). Open the page from the top bar; the link under the ridgelines jumps to it.
 
 - **Outer ring = major keys, inner ring = their relative minors.** Bar length is the share of songs in that key; both rings use the same scale.
 - Every song is counted (the popularity filter was removed to keep the page simple).
-- **Genre chips / Movements**: nine genre families (Pop, Hip-hop & R&B, Rock, Metal & punk, Electronic, Latin, Country & folk, Jazz & blues, Classical & calm), each also drawn as a small wheel.
+- **Genre groups**: Spotify's 114 genres grouped into nine broad groups (Pop, Hip-hop & R&B, Rock, Metal & punk, Electronic, Latin, Country & folk, Jazz & blues, Classical & calm); hover a chip to see which genres it includes. *Every genre group side by side* draws each as a small wheel.
 - **Click a key** for its key signature, share, average mood / energy / BPM, the most popular songs in it (links to Spotify), and a ▶ button that plays the chord.
 - Three notes under the wheel sum up the current view: most common key, major vs. minor split, and whether minor songs score sadder on mood.
 
@@ -123,12 +123,12 @@ These write `data/all_songs.js` (Style Explorer, about 8.9 MB), `data/artist_pro
 
 ### Key wheel data
 
-**Source:** [Spotify Tracks Dataset](https://www.kaggle.com/datasets/maharshipandya/-spotify-tracks-dataset) on Kaggle (`dataset.csv`, 114,000 rows, 114 genres, 89,741 unique tracks). It has Spotify's estimated `key` and `mode` (major/minor), real BPM `tempo`, and a 0–100 `popularity` score, but no release dates.
+**Source:** [Spotify Tracks Dataset](https://www.kaggle.com/datasets/maharshipandya/-spotify-tracks-dataset) on Kaggle (`dataset.csv`, 114,000 rows, 114 genres, 89,741 unique tracks; 77,291 songs once re-releases and compilation copies are merged, which every page uses). It has Spotify's estimated `key` and `mode` (major/minor), real BPM `tempo`, and a 0–100 `popularity` score, but no release dates.
 
 `data/key_wheel.js` (about 150 KB) holds counts per key, mode, popularity band and genre family, plus the top five songs per key. Rebuild it with:
 
 ```bash
-python3 data/build_key_data.py path/to/dataset.csv data/key_wheel.js
+python3 data/build_key_data.py path/to/dataset_with_year_filled.csv
 ```
 
 Key and mode are automatic estimates; Spotify often confuses a major key with its relative minor, so the major/minor split is approximate.
@@ -171,7 +171,7 @@ cd eda && SPOTIFY_YEAR_CSV=path/to/dataset_with_year_filled.csv jupyter nbconver
 │   ├── ridgelines.js          # Binned ridgeline data, by genre and by decade
 │   ├── build_ridgelines.py    # CSV → ridgelines.js
 │   ├── key_wheel.js           # Key/mode aggregates (window.KEY_DATA)
-│   ├── build_key_data.py      # dataset.csv → key_wheel.js
+│   ├── build_key_data.py      # CSV → key_wheel.js
 │   ├── lyrics_words.js        # Word counts for the lyrics word cloud
 │   ├── build_lyrics_words.py  # Downloads lyrics, writes word counts (see LYRICS_HOWTO.md)
 │   └── LYRICS_HOWTO.md        # How the team splits the lyrics download

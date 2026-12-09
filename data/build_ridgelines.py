@@ -8,7 +8,8 @@ scores as they are, loudness and tempo min-max scaled over all songs, popularity
 Each attribute is cut into 50 bins; p is the summed popularity (0-1) of a bin's songs.
 
   window.RIDGE_BINS      = [{g: genre, a: attribute, b: bin, n: songs, p}, ...]
-                           a song listed under several genres counts once in each
+                           a song listed under several genres counts once in each;
+                           g = "all" holds every song once
   window.RIDGE_YEAR_BINS = [{d: decade, f: genre family or "all", a, b, n, p}, ...]
                            songs with a cleaned release year, 1960s-2020s
   window.RIDGE_SCALE     = real values at 0 and 1 for loudness (dB) and tempo (BPM)
@@ -50,7 +51,8 @@ def main(src, out=os.path.join(HERE, "ridgelines.js")):
     s["pop01"] = s.popularity / 100
     s["popularity"] = s.pop01
 
-    by_genre = binned(s.explode("genres").rename(columns={"genres": "g"}), ["g"])
+    # g="all": every song once (the per-genre rows count a song once in each of its genres)
+    by_genre = binned(pd.concat([s.assign(g="all"), s.explode("genres").rename(columns={"genres": "g"})]), ["g"])
     genre_rows = [{"g": r.g, "a": r.a, "b": int(r.b), "n": int(r.n), "p": float(r.p)} for r in by_genre.itertuples()]
 
     dated = s[s.orig_year >= 1960].copy()
