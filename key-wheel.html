@@ -91,7 +91,7 @@
   .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; position: sticky; top: 16px; }
   .card h2 { font-family: var(--serif); font-weight: 500; font-size: 30px; margin: 0; line-height: 1.1; }
   .card .rel { font-family: var(--serif); font-style: italic; color: var(--text-secondary); font-size: 17px; margin: 2px 0 8px; }
-  #sig { width: 100%; height: 92px; display: block; color: var(--ink); }
+  #sig { width: 100%; height: 124px; display: block; color: var(--ink); overflow: visible; }
   .sigcap { font-size: 14px; color: var(--text-muted); margin: -2px 0 10px; }
   .share { font-family: var(--serif); font-size: 40px; line-height: 1; }
   .share small { font-family: var(--sans); font-size: 15px; color: var(--text-secondary); margin-left: 6px; }
@@ -1108,7 +1108,7 @@ function drawCard(a, base) {
   card.innerHTML = `
     <h2>${keyName(pos, mode)}</h2>
     <div class="rel">${relName}</div>
-    <svg id="sig" viewBox="0 0 300 92" aria-hidden="true"></svg>
+    <svg id="sig" viewBox="0 -14 300 124" aria-hidden="true"></svg>
     <div class="sigcap" id="sigcap"></div>
     <div class="share">${fmt1(share)}%<small>of ${fmtN(a.n)} songs</small></div>
     <div class="vs">${vs}</div>
