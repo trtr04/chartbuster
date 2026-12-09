@@ -161,6 +161,12 @@
   .rl-title { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; }
   .rl-lede { margin: var(--cds-gap-xs) 0 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-body); }
   .rl-lede b { color: var(--color-fg); font-variant-numeric: tabular-nums; }
+  .rl-answer { margin: var(--cds-gap-xs) 0 0; font-size: 18px; color: var(--color-fg); }
+  .rl-takeaway { margin: 0 0 var(--cds-gap-sm); font-size: var(--cds-font-size-body); color: var(--color-fg); }
+  .rl-takeaway b { font-weight: 600; }
+  .rl-check { flex-direction: row !important; align-items: center; gap: 6px; align-self: end; cursor: pointer; }
+  .rl-ends { fill: var(--cds-text-secondary); font-size: var(--cds-font-size-caption); font-family: var(--font-anthropic-sans); }
+  .rl-peak-l { fill: var(--color-fg); font-size: 12px; font-family: var(--font-anthropic-sans); paint-order: stroke; stroke: var(--color-panel); stroke-width: 4px; stroke-linejoin: round; }
   .rl-controls { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); align-items: end; }
   .rl-field { display: flex; flex-direction: column; gap: var(--cds-gap-xs); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
   .rl-multi { min-width: 200px; height: 7.5em; background-color: var(--color-panel); color: var(--color-fg); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); font-family: var(--font-anthropic-sans); font-size: var(--cds-font-size-caption); padding: var(--cds-pad-xs); }
@@ -224,8 +230,9 @@
   <section class="sheet ridge-sheet" id="ridgelines" aria-label="Song attribute ridgelines">
 <div class="rl-wrap">
   <header id="intro">
-    <h1 class="rl-title">Song attribute ridgelines</h1>
-    <p class="rl-lede">Showing <b data-draw="count" data-source="selection_count">—</b> songs. Every attribute is on a 0–1 scale.</p>
+    <h1 class="rl-title">What do songs sound like, and what do popular songs have in common?</h1>
+    <p class="rl-answer" id="rl-answer">Most songs are energetic, loud, sung rather than spoken and recorded in a studio. The most popular ones lean a little more danceable, louder and faster than the typical song.</p>
+    <p class="rl-lede">Each curve shows how <b data-draw="count" data-source="selection_count">—</b> songs spread from one end of a scale to the other. The dot marks where the most popular songs sit.</p>
   </header>
 
   <div class="rl-controls" id="filters">
@@ -253,33 +260,35 @@
     </label>
     <label class="rl-field" data-show="compare eras" hidden>Attribute
       <select class="dash-select" id="ctl-attr" data-param="attr" aria-label="Attribute">
-        <option value="danceability">Danceability</option>
-        <option value="energy">Energy</option>
-        <option value="valence">Valence</option>
-        <option value="acousticness">Acousticness</option>
-        <option value="speechiness">Speechiness</option>
-        <option value="liveness">Liveness</option>
-        <option value="loudness">Loudness</option>
-        <option value="tempo">Tempo</option>
+        <option value="danceability">Danceability (still ↔ danceable)</option>
+        <option value="energy">Energy (calm ↔ intense)</option>
+        <option value="valence">Happiness (sad ↔ happy)</option>
+        <option value="acousticness">Acousticness (electric ↔ acoustic)</option>
+        <option value="speechiness">Spoken words (sung ↔ spoken)</option>
+        <option value="liveness">Live feel (studio ↔ live)</option>
+        <option value="loudness">Loudness (quiet ↔ loud)</option>
+        <option value="tempo">Tempo (slow ↔ fast)</option>
       </select>
     </label>
+    <label class="rl-field rl-check"><input type="checkbox" id="ctl-popcolor"> Color by popularity</label>
   </div>
 
   <section class="rl-card" id="ridgeline">
+    <p class="rl-takeaway" id="rl-takeaway" aria-live="polite"></p>
     <p class="rl-note" id="small-note" hidden>Ridges with fewer than 15 songs show each song as a dot instead of a curve, since a curve from so few songs would look more certain than it is.</p>
-    <p class="rl-note" id="popularity-legend">Color: average popularity of the songs at each point along the curve, stretched to the range shown in this chart.</p>
+    <p class="rl-note" id="popularity-legend"><b>Black tick</b> on the baseline: the typical song (the median; half the songs are on each side). <b style="color:#238b45">Green dot</b>: where the <i>most popular</i> songs sit, the value with the highest average popularity. When the dot is right of the tick, popular songs lean toward the right-hand end. Turn on <i>Color by popularity</i> to shade every point instead, on one fixed scale for every view.</p>
     <div class="rl-chart" data-draw="ridges" data-source="selection spotify_selection era_popularity"></div>
   </section>
 
   <details class="rl-details" id="how-to-read">
     <summary>How to read this chart</summary>
     <ul>
-      <li>Each curve is scaled to its own peak, so heights compare shapes, not song counts. The small tick on each ridge marks the median.</li>
+      <li>Each curve is scaled to its own peak, so heights compare shapes, not song counts. The black tick on each ridge marks the median: the typical song, with half the songs below it and half above. The tooltip’s “middle 50% of songs” is the range from the 25th to the 75th percentile, where the central half of the songs fall.</li>
       <li>Songs come from the Kaggle Spotify Tracks Dataset, one entry per song: re-releases and compilation copies are merged, so each song counts once (once per genre in the across-genres view, since a song can be listed under several genres).</li>
       <li>Danceability, energy, valence, acousticness, speechiness and liveness are Spotify’s own 0–1 scores. Loudness and tempo are rescaled so that 0 is the lowest value among the songs and 1 the highest: loudness <span class="rl-scale" data-k="loudness"></span>, tempo <span class="rl-scale" data-k="tempo"></span>. Popularity (used for color) is Spotify’s 0–100 score divided by 100.</li>
       <li>Key and mode are left out. Key has only 12 possible values and mode is 0 or 1, so a smooth curve would mislead.</li>
-      <li>The color inside each curve changes along it: at each value of the attribute, it shows the average popularity of that ridge’s songs near that value, from white (less popular) through light green to dark green (more popular). Where a curve is very thin there are few songs, so its color there rests on only a handful. Dots are colored by each song’s own popularity.</li>
-      <li>The color scale is stretched to the lowest and highest average popularity in the chart you’re looking at, so it changes as you switch filters: the same color can mean different popularity in two different views. Read the numbers on the legend. Thin tails of the curves (under 5% of their peak) are left out when setting the range. The number beside each era is its overall average.</li>
+      <li>The dot on each curve marks its “most popular spot”: the value where that ridge’s songs have the highest average popularity, looking only where the curve is at least 15% of its peak (thin tails rest on a handful of songs). Its label gives the 0.1-wide range it falls in.</li>
+      <li>With <i>Color by popularity</i> on, the color inside each curve shows the average popularity of the songs near each value, from white (less popular) to dark green (more popular). The scale is the same in every view, from 0.20 or less to 0.60 or more, so a given green always means the same popularity. Dots for small ridges are colored by each song’s own popularity. The number beside each decade is its overall average.</li>
       <li>Decades use each song’s cleaned release year: the earliest release of the song that isn’t a compilation or a 2022 re-upload (see eda/year_eda.ipynb in the repo). Songs from before 1960, or with no usable year, are left out of this view. Later decades have many more songs, but each curve is scaled to its own peak.</li>
       <li>Popularity is measured in 2022, so older songs that are still in the data tend to be classics: compare colors within a decade rather than across decades.</li>
       <li>Curves are drawn from 50 bins per attribute.</li>
@@ -439,10 +448,13 @@ dash.draw('sgenres-options', (sel) => {
 
 window.RL = {
   ATTRS: [
-    ['danceability', 'Danceability'], ['energy', 'Energy'], ['valence', 'Valence'],
-    ['acousticness', 'Acousticness'], ['speechiness', 'Speechiness'], ['liveness', 'Liveness'],
-    ['loudness', 'Loudness'], ['tempo', 'Tempo']
+    // [key, plain name, what 0 means, what 1 means]
+    ['danceability', 'Danceability', 'Still', 'Danceable'], ['energy', 'Energy', 'Calm', 'Intense'],
+    ['valence', 'Happiness', 'Sad', 'Happy'], ['acousticness', 'Acousticness', 'Electric', 'Acoustic'],
+    ['speechiness', 'Spoken words', 'Sung', 'Spoken'], ['liveness', 'Live feel', 'Studio', 'Live'],
+    ['loudness', 'Loudness', 'Quiet', 'Loud'], ['tempo', 'Tempo', 'Slow', 'Fast']
   ],
+  POP_LO: 0.2, POP_HI: 0.6,   // one fixed popularity color scale for every view
   GENRES: [['Pop', 'Pop'], ['Rap', 'Rap'], ['Latin', 'Latin'], ['R&b', 'R&B'], ['Rock', 'Rock'], ['Edm', 'EDM']],
   ERAS: [
     ['pre2010', '2009 and earlier', 0, 2009], ['2010-2014', '2010–2014', 2010, 2014],
@@ -456,6 +468,31 @@ window.RL = {
     const dark = getComputedStyle(document.documentElement).colorScheme.trim() === 'dark';
     const ramp = d3.interpolateRgbBasis(dark ? ['#26302a', '#1f5a32', '#2f8a4a', '#62c17a', '#c7f0c9'] : ['#ffffff', '#c7e9c0', '#74c476', '#238b45', '#00441b']);
     return (v) => ramp(Math.max(0, Math.min(1, (v - lo) / (hi - lo))));
+  },
+  // One-sentence takeaway above the chart, rewritten for whatever the chart shows.
+  takeaway(view, ridges, a, p) {
+    const el = document.getElementById('rl-takeaway');
+    if (!el) return;
+    const f = d3.format('.2f'), esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+    const ok = ridges.filter((d) => d.peak && d.median != null);
+    if (!ok.length) { el.textContent = ''; return; }
+    if (view === 'attributes') {
+      const d = ok.reduce((b, d) => (Math.abs(d.peak.v - d.median) > Math.abs(b.peak.v - b.median) ? d : b));
+      const where = !p.sgenre || p.sgenre === 'all' ? 'Across all songs' : 'In ' + esc(p.sgenre);
+      const toward = (d.peak.v > d.median ? d.hi : d.lo).toLowerCase();
+      el.innerHTML = `<b>${where}, popular songs stand out most on ${d.label.toLowerCase()}:</b> they lean ${toward} ` +
+        `(most popular at ${d.peak.bin}, while the typical song sits at ${f(d.median)}).`;
+    } else if (view === 'compare') {
+      const top = ok.reduce((b, d) => (d.peak.v > b.peak.v ? d : b)), low = ok.reduce((b, d) => (d.peak.v < b.peak.v ? d : b));
+      el.innerHTML = top === low ? `<b>${a[1]}:</b> popular ${esc(top.label)} songs sit at ${top.peak.bin}.`
+        : `<b>${a[1]}:</b> popular songs are most ${a[3].toLowerCase()} in ${esc(top.label)} (${top.peak.bin}) ` +
+          `and most ${a[2].toLowerCase()} in ${esc(low.label)} (${low.peak.bin}).`;
+    } else {
+      const first = ok[0], last = ok[ok.length - 1];
+      const moved = last.median > first.median + 0.03 ? 'risen' : last.median < first.median - 0.03 ? 'fallen' : 'barely changed';
+      el.innerHTML = `<b>${a[1]} has ${moved} since the ${first.label}</b> (typical song ${f(first.median)} then, ` +
+        `${f(last.median)} in the ${last.label}); popular ${last.label} songs sit at ${last.peak.bin}.`;
+    }
   },
   // Points are {v value, w weight, ps summed popularity}; a song is weight 1, a bin is its track count.
   bandwidth(points) {
@@ -540,7 +577,7 @@ dash.draw('ridges', {
         const picked = (p.sgenres || []).slice(0, 12);
         ridges = picked.map((g) => ({ label: g, points: RL.binPoints(rows.filter((r) => r.g === g && r.a === attr)) }));
       } else {
-        ridges = RL.ATTRS.map(([key, label]) => ({ label, points: RL.binPoints(rows.filter((r) => r.a === key)) }));
+        ridges = RL.ATTRS.map(([key, label, lo, hi]) => ({ label, lo, hi, points: RL.binPoints(rows.filter((r) => r.a === key)) }));
       }
     } else if (view === 'eras') {
       ridges = RL.ERAS.map(([key, label, from, to]) => {
@@ -563,24 +600,27 @@ dash.draw('ridges', {
     });
     notes.forEach((n) => { n.hidden = !ridges.some((d) => d.dots); });
 
-    // Smooth each curve, then stretch the color scale to the popularity range on screen
-    // (ignoring each curve's thin tails, under 5% of its peak, where few songs sit).
+    // Smooth each curve.
     const grid = d3.range(0, 1.0001, 0.01);
-    const shown = [];
-    ridges.forEach((d) => {
-      if (!d.n) return;
-      if (d.dots) { d.points.forEach((q) => shown.push(q.ps)); return; }
-      d.sm = RL.smooth(d.points, grid);
-      const peak = d3.max(d.sm.dens) || 1;
-      d.sm.local.forEach((v, k) => { if (v != null && d.sm.dens[k] >= peak * 0.05) shown.push(v); });
-    });
-    let lo = d3.min(shown) ?? 0, hi = d3.max(shown) ?? 1;
-    if (hi - lo < 0.02) { const mid = (lo + hi) / 2; lo = mid - 0.01; hi = mid + 0.01; }
-    lo = Math.floor(lo * 100) / 100; hi = Math.ceil(hi * 100) / 100;
+    ridges.forEach((d) => { if (d.n && !d.dots) d.sm = RL.smooth(d.points, grid); });
+    const lo = RL.POP_LO, hi = RL.POP_HI;      // fixed, so a given green means the same in every view
     const popCol = RL.popColor(lo, hi);
+    // Each curve's "most popular spot": highest average popularity where the curve is at least 15% of its peak.
+    ridges.forEach((d) => {
+      if (!d.sm) return;
+      const peak = d3.max(d.sm.dens) || 1;
+      let best = -1;
+      d.sm.local.forEach((v, k) => { if (v != null && d.sm.dens[k] >= peak * 0.15 && (best < 0 || v > d.sm.local[best])) best = k; });
+      if (best < 0) return;
+      const b0 = Math.min(0.9, Math.floor(grid[best] * 10) / 10);
+      d.peak = { k: best, v: grid[best], pop: d.sm.local[best], bin: b0.toFixed(1) + '–' + (b0 + 0.1).toFixed(1) };
+    });
+    const attrRow = RL.ATTRS.find((a) => a[0] === attr) || ['', 'the attribute', 'low', 'high'];
+    RL.takeaway(view, ridges, attrRow, p);
 
     const width = Math.max(300, el.clientWidth);
     const multi = view !== 'attributes';
+    const gradient = !!p.popcolor;
     const rowH = multi ? 92 : 72;
     const overlap = 0.8;
     const top = rowH * (overlap - 1) + 12;
@@ -595,7 +635,8 @@ dash.draw('ridges', {
       const t = measure.append('text').attr('class', 'rl-label').text(d.label);
       const s = measure.append('text').attr('class', 'rl-sub').text(countText(d.n));
       if (d.avg != null) labelW = Math.max(labelW, measure.append('text').attr('class', 'rl-sub').text('avg pop. 0.00').node().getComputedTextLength());
-      labelW = Math.max(labelW, t.node().getComputedTextLength(), multi ? s.node().getComputedTextLength() : 0);
+      const e = d.lo ? measure.append('text').attr('class', 'rl-sub').text(d.lo + ' ↔ ' + d.hi).node().getComputedTextLength() : 0;
+      labelW = Math.max(labelW, t.node().getComputedTextLength(), multi ? s.node().getComputedTextLength() : 0, e);
     });
     measure.remove();
 
@@ -605,9 +646,10 @@ dash.draw('ridges', {
       return;
     }
 
-    // Color legend for this chart's range.
+    // Color legend (only when coloring by popularity).
     legend.selectAll('*').remove();
-    {
+    legend.style('display', gradient ? null : 'none');
+    if (gradient) {
       const lw = Math.min(300, Math.max(180, width * 0.4)), lh = 30;
       const ls = legend.append('svg').attr('width', lw).attr('height', lh).attr('viewBox', `0 0 ${lw} ${lh}`)
         .attr('role', 'img').attr('aria-label', 'Color scale for average popularity, from '  + lo + ' (pale) to ' + hi + ' (deep green)');
@@ -615,12 +657,12 @@ dash.draw('ridges', {
       const lg = ls.append('defs').append('linearGradient').attr('id', lid);
       d3.range(0, 1.001, 0.1).forEach((t) => lg.append('stop').attr('offset', t * 100 + '%').attr('stop-color', popCol(lo + t * (hi - lo))));
       ls.append('rect').attr('width', lw).attr('height', 10).attr('rx', 3).attr('fill', `url(#${lid})`).attr('stroke', 'var(--color-border-line)');
-      ls.append('text').attr('x', 0).attr('y', 26).text(d3.format('.2f')(lo));
-      ls.append('text').attr('x', lw).attr('y', 26).attr('text-anchor', 'end').text(d3.format('.2f')(hi));
+      ls.append('text').attr('x', 0).attr('y', 26).text('≤ ' + d3.format('.2f')(lo));
+      ls.append('text').attr('x', lw).attr('y', 26).attr('text-anchor', 'end').text('≥ ' + d3.format('.2f')(hi));
       ls.append('text').attr('x', lw / 2).attr('y', 26).attr('text-anchor', 'middle').text('popularity →');
     }
 
-    const m = { top: Math.max(16, top), right: 16, bottom: 34, left: Math.ceil(labelW) + 18 };
+    const m = { top: Math.max(16, top), right: 16, bottom: 52, left: Math.ceil(labelW) + 18 };
     const innerW = width - m.left - m.right;
     const height = m.top + rowH * ridges.length + m.bottom;
     svg.attr('width', width).attr('height', height).attr('viewBox', `0 0 ${width} ${height}`);
@@ -635,18 +677,25 @@ dash.draw('ridges', {
       .attr('x1', x).attr('x2', x).attr('y1', -m.top + 8).attr('y2', rowH * ridges.length);
     g.append('g').attr('class', 'rl-axis').attr('transform', `translate(0,${rowH * ridges.length})`)
       .call(d3.axisBottom(x).tickValues(ticks).tickFormat(d3.format('.2~f')).tickSizeOuter(0));
+    // Name both ends of the axis.
+    const endLo = multi ? attrRow[2] : 'Low', endHi = multi ? attrRow[3] : 'High';
+    const ends = g.append('g').attr('transform', `translate(0,${rowH * ridges.length + 40})`);
+    ends.append('text').attr('class', 'rl-ends').attr('x', 0).text('← ' + endLo + (multi ? '' : ' (0)'));
+    ends.append('text').attr('class', 'rl-ends').attr('x', innerW).attr('text-anchor', 'end').text((multi ? '' : '(1) ') + endHi + ' →');
+    if (multi) ends.append('text').attr('class', 'rl-ends').attr('x', innerW / 2).attr('text-anchor', 'middle').text(attrRow[1]);
 
     const peakH = rowH * overlap;
-    const gradient = true;
 
     ridges.forEach((d, i) => {
       const base = rowH * (i + 1);
       const row = g.append('g').attr('class', 'rl-row');
       const hasAvg = d.avg != null;
-      row.append('text').attr('class', 'rl-label').attr('x', -12).attr('y', base - (hasAvg ? 24 : multi ? 10 : 4))
+      row.append('text').attr('class', 'rl-label').attr('x', -12).attr('y', base - (hasAvg ? 24 : multi || d.lo ? 18 : 4))
         .attr('text-anchor', 'end').text(d.label);
+      if (d.lo) row.append('text').attr('class', 'rl-sub').attr('x', -12).attr('y', base - 3)
+        .attr('text-anchor', 'end').text(d.lo + ' ↔ ' + d.hi);
       if (multi) {
-        row.append('text').attr('class', 'rl-sub').attr('x', -12).attr('y', base - (hasAvg ? 10 : -4))
+        row.append('text').attr('class', 'rl-sub').attr('x', -12).attr('y', base - (hasAvg ? 10 : 3))
           .attr('text-anchor', 'end').text(countText(d.n));
       }
       if (hasAvg) {
@@ -666,7 +715,7 @@ dash.draw('ridges', {
           row.append('circle')
             .attr('cx', x(q.v)).attr('cy', base - 8 - jitter * (rowH * 0.45))
             .attr('r', 4.5)
-            .style('fill', gradient ? popCol(q.ps) : color)
+            .style('fill', gradient ? popCol(q.ps) : 'var(--cds-text-secondary)')
             .style('stroke', gradient ? 'var(--color-fg)' : 'var(--color-panel)').style('stroke-width', gradient ? 1 : 2);
         });
       } else {
@@ -689,9 +738,17 @@ dash.draw('ridges', {
           });
           fill = `url(#${gid})`;
         }
-        row.append('path').attr('d', area(sm.dens)).style('fill', fill).style('fill-opacity', gradient ? 0.95 : 0.28);
-        row.append('path').attr('d', line(sm.dens)).style('fill', 'none').style('stroke', gradient ? 'var(--color-fg)' : color)
-          .style('stroke-width', gradient ? 1.5 : 2).style('stroke-linejoin', 'round');
+        row.append('path').attr('d', area(sm.dens)).style('fill', gradient ? fill : 'var(--cds-text-secondary)').style('fill-opacity', gradient ? 0.95 : 0.16);
+        row.append('path').attr('d', line(sm.dens)).style('fill', 'none').style('stroke', 'var(--color-fg)')
+          .style('stroke-width', 1.5).style('stroke-linejoin', 'round');
+        if (d.peak) {   // most popular spot
+          const px = x(d.peak.v), py = y(sm.dens[d.peak.k]);
+          row.append('circle').attr('cx', px).attr('cy', py).attr('r', 5.5).style('fill', color)
+            .style('stroke', 'var(--color-panel)').style('stroke-width', 2);
+          const left = px > innerW - 150;
+          row.append('text').attr('class', 'rl-peak-l').attr('x', px + (left ? -9 : 9)).attr('y', py - 6)
+            .attr('text-anchor', left ? 'end' : 'start').text('most popular: ' + d.peak.bin);
+        }
       }
       if (gradient) {
         row.append('line').attr('x1', x(d.median)).attr('x2', x(d.median)).attr('y1', base).attr('y2', base - 10)
@@ -743,13 +800,14 @@ dash.draw('ridges', {
           tip.append('div').attr('class', 'rl-tip-s').text('No songs');
         } else {
           tip.append('div').attr('class', 'rl-tip-s').text(countText(d.n));
-          if (gradient && d.local) {
+          if (d.peak) tip.append('div').text('Most popular spot: ' + d.peak.bin + ' (avg popularity ' + fmt(d.peak.pop) + ')');
+          if (d.local) {
             const lp = d.local[Math.round(xv * 100)];
             if (lp != null) tip.append('div').text('Avg popularity near ' + fmt(xv) + ': ' + fmt(lp));
           }
           if (d.avg != null) tip.append('div').attr('class', 'rl-tip-s').text('Decade average popularity ' + fmt(d.avg));
-          tip.append('div').text('Median ' + fmt(d.median));
-          tip.append('div').text('Middle half ' + fmt(d.q1) + '–' + fmt(d.q3));
+          tip.append('div').text('Typical song (median, the tick): ' + fmt(d.median));
+          tip.append('div').text('Middle 50% of songs: ' + fmt(d.q1) + '–' + fmt(d.q3));
           const below = d3.sum(d.points.filter((q) => q.v <= xv), (q) => q.w) / d.n;
           tip.append('div').attr('class', 'rl-tip-s').text(d3.format('.0%')(below) + ' of songs are at or below ' + fmt(xv));
         }
@@ -765,6 +823,7 @@ dash.draw('ridges', {
       .on('pointerleave', () => { tip.style('opacity', 0); cross.style('opacity', 0); });
   }
 });
+document.getElementById('ctl-popcolor').addEventListener('change', (e) => dash.setParams({ popcolor: e.target.checked }));
 </script>
 
   <main class="sheet" id="keys">
@@ -773,21 +832,11 @@ dash.draw('ridges', {
       <h1>Études in twelve keys</h1>
       <div class="opus">arr. Spotify · Op. 89,741</div>
     </header>
-    <p class="subtitle">Which keys do popular songs live in?</p>
+    <p class="subtitle">Which keys do songs live in?</p>
     <p class="lede">Every bar is one key on the circle of fifths. Neighbours share all but one note. Major keys sit on the outer ring, their relative minors inside.</p>
 
     <div class="controls">
       <div class="chips" id="chips" role="group" aria-label="Genre family"></div>
-      <label class="inline">Songs
-        <select id="threshold" aria-label="Popularity filter">
-          <option value="0">All songs</option>
-          <option value="4">Popularity 40+</option>
-          <option value="5">Popularity 50+</option>
-          <option value="6" selected>Hits: popularity 60+</option>
-          <option value="7">Popularity 70+</option>
-          <option value="8">Popularity 80+</option>
-        </select>
-      </label>
       <label class="inline"><input type="checkbox" id="soundOn" /> Play the chord on click</label>
     </div>
 
@@ -835,7 +884,8 @@ const majorPos = pc => { for (let i = 0; i < 12; i++) if (PC(i) === pc) return i
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"];
 const TEMPO = { 0: "Tutti, every song", 4: "Andante, popularity 40+", 5: "Moderato, popularity 50+", 6: "Allegro, popularity 60+", 7: "Vivace, popularity 70+", 8: "Presto, popularity 80+" };
 
-const state = { family: "All", min: 6, pos: null, mode: 1 };   // pos = circle position, mode 1 major / 0 minor
+const state = { family: "All", min: 0,   // min: popularity filter, fixed at 0 (all songs) since the dropdown was removed
+  pos: null, mode: 1 };   // pos = circle position, mode 1 major / 0 minor
 
 // ---------------------------------------------------------------- aggregation
 // returns { n, maj: [12], min: [12] } where each entry is {n, v, e, t} by circle position
@@ -1072,7 +1122,13 @@ function drawMovements() {
     s.textContent = `${Math.round(majShare(a))}% major · top: ${keyName(best[0], best[1])}`;
     b.append(t, s);
     b.setAttribute("aria-label", `${fam}: ${s.textContent}`);
-    b.addEventListener("click", () => { setFamily(fam); window.scrollTo({ top: 0, behavior: "smooth" }); });
+    b.addEventListener("click", () => {
+      setFamily(fam);
+      // bring the big wheel into view (it used to be at the top of the page; the ridgelines now are)
+      const w = $("wheel").getBoundingClientRect(), nav = 64;
+      if (w.top < nav || w.bottom > window.innerHeight)
+        window.scrollBy({ top: w.top - nav - 12, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    });
     grid.appendChild(b);
   });
 }
@@ -1136,7 +1192,6 @@ function setFamily(fam) {
   const [p, m] = topKey(agg(fam, state.min)); state.pos = p; state.mode = m;
   render();
 }
-$("threshold").addEventListener("change", e => { state.min = +e.target.value; render(); });
 
 // ---------------------------------------------------------------- theme switch (shared with the explorer)
 function currentTheme() { return document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); }
