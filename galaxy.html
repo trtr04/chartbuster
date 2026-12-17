@@ -1,0 +1,1265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chart Busters · Song Galaxy (prototype)</title>
+
+<style>
+  /* Instrument Serif, bundled in fonts/ (SIL Open Font License, see fonts/OFL.txt) so the page works offline */
+  @font-face { font-family: "Instrument Serif"; font-style: normal; font-weight: 400; font-display: swap; src: url(fonts/InstrumentSerif-Regular.ttf) format("truetype"); }
+  @font-face { font-family: "Instrument Serif"; font-style: italic; font-weight: 400; font-display: swap; src: url(fonts/InstrumentSerif-Italic.ttf) format("truetype"); }
+  /* One palette, taken from the deep-field photo: black sky, navy haze, sand and copper stars, grey dust.
+     Rule: the interface stays monochrome (ink on black); colour is spent only on data. */
+  :root {
+    --bg: #0b0b0c;
+    --navy: #2c3a66;
+    --sand: #d9b78e;             /* the selected song */
+    --copper: #b07242;
+    --grey: #5e6168;
+    --mine: #b9c6e4;             /* My sky: cool starlight against the warm selection */
+    --ink: #f7f8fa;
+    --ink-2: rgba(205, 211, 223, .66);
+    --ink-3: rgba(205, 211, 223, .42);
+    --wash: rgba(205, 211, 223, .055);   /* the only "surface": a tonal fill, never an outline */
+    --wash-2: rgba(205, 211, 223, .1);
+    --plane: rgba(44, 58, 102, .26);     /* navy plane for grouped data */
+    --serif: "Instrument Serif", Georgia, serif;   /* display only: headlines, song titles, big numbers */
+    --font: "Neue Haas Grotesk Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --fs-s: 13px; --fs-b: 16px; --fs-h: clamp(30px, 3.4vw, 44px);
+    --wrap: 1320px;
+    --gut: max(24px, calc((100vw - var(--wrap)) / 2 + 24px));
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 108px; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { margin: 0; color: var(--ink); background: var(--bg); font: 400 var(--fs-b)/1.5 var(--font); overflow-x: clip;
+    -webkit-font-smoothing: antialiased; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 1px solid var(--ink); outline-offset: 3px; }
+  ::selection { background: var(--sand); color: var(--bg); }
+  .wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 24px; }
+
+  .glass { background: none; }
+  .card { min-width: 0; }
+  .btn { border: 0; background: var(--wash); border-radius: 999px; padding: 7px 14px; font-size: var(--fs-s); color: var(--ink); text-decoration: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; transition: background .15s; }
+  .btn:hover { background: var(--wash-2); }
+  .btn.primary { background: var(--ink); color: var(--bg); }
+  .btn.primary:hover { background: #fff; }
+  .btn.on { background: var(--mine); color: var(--bg); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: currentColor; }
+  .t { min-width: 0; flex: 1; }
+  .t b { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .t small { display: block; color: var(--ink-3); font-size: var(--fs-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip { border: 0; background: var(--wash); border-radius: 999px; padding: 5px 12px; font-size: var(--fs-s); color: var(--ink-2); transition: background .15s, color .15s; }
+  .chip:hover { color: var(--ink); background: var(--wash-2); }
+  .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .chip:disabled { opacity: .3; cursor: default; }
+  .label { font-size: var(--fs-s); color: var(--ink-3); margin: 0 0 14px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .label > span:first-child { color: var(--ink); }
+  .label small { text-align: right; font-size: var(--fs-s); }
+
+  /* ---- hero */
+  .hero { max-width: var(--wrap); margin: 0 auto; padding: 72px 24px 64px; display: grid; grid-template-columns: 1fr minmax(300px, 420px); gap: 24px 48px; align-items: end; }
+  .eyebrow { grid-column: 1 / -1; font-size: var(--fs-s); color: var(--ink-3); }
+  .hero h1 { grid-row: 2; margin: 0; font: 400 clamp(72px, 11.5vw, 184px)/.84 var(--serif); letter-spacing: -.02em; }
+  .hero h1 em { font-style: italic; }
+  .hero .side { grid-row: 2; }
+  .hero p { color: var(--ink-2); margin: 0 0 20px; }
+  .search { position: relative; }
+  .search input { width: 100%; padding: 13px 16px 13px 42px; border-radius: 999px; border: 0; background: var(--wash); outline: none; font-size: var(--fs-b); transition: background .15s; }
+  .search input:hover, .search input:focus { background: var(--wash-2); }
+  .search input::placeholder { color: var(--ink-3); }
+  .search svg { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); opacity: .5; pointer-events: none; }
+  .results { position: absolute; left: 0; right: 0; top: calc(100% + 8px); padding: 6px; display: none; max-height: 50vh; overflow: auto; z-index: 20; background: #161618; border-radius: 6px; box-shadow: 0 24px 60px rgba(0, 0, 0, .6); }
+  .results.show { display: block; }
+  .results button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 0; border-radius: 4px; padding: 8px 10px; }
+  .results button:hover, .results button.active { background: var(--wash); }
+  .try { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: var(--fs-s); color: var(--ink-3); margin-top: 14px; }
+  .try > span { margin-right: 4px; }
+
+  /* ---- page nav: identical on all three pages, same place */
+  .top { position: sticky; top: 0; z-index: 16; background: rgba(11, 11, 12, .86); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  .top .wrap { display: flex; align-items: center; gap: 28px; height: 52px; font-size: var(--fs-s); }
+  .top .brand { font: 400 20px/1 var(--serif); margin-right: auto; color: var(--ink); text-decoration: none; }
+  .top a.tab { color: var(--ink-3); text-decoration: none; }
+  .top a.tab:hover, .top a.tab[aria-current] { color: var(--ink); }
+
+  /* ---- sticky steps: this page's own steps, docked under the page nav */
+  .steps { position: sticky; top: 52px; z-index: 15; background: rgba(11, 11, 12, .86); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  .steps .wrap { display: flex; align-items: center; gap: 28px; height: 44px; font-size: var(--fs-s); box-shadow: inset 0 1px rgba(205, 211, 223, .06); }
+  .steps .brand { margin-right: auto; white-space: nowrap; color: var(--ink-3); }
+  .steps a { display: flex; align-items: baseline; gap: 8px; color: var(--ink-3); text-decoration: none; white-space: nowrap; transition: color .15s; }
+  .steps a:hover { color: var(--ink); }
+  .steps a .n { font-variant-numeric: tabular-nums; }
+  .steps a.done { color: var(--ink-2); }
+  .steps a.current { color: var(--ink); }
+  .steps a.current .n { color: var(--sand); }
+  .steps a em { font-style: normal; color: var(--ink-3); max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+  .steps .arrow { display: none; }
+  .by a { color: inherit; text-decoration: none; box-shadow: inset 0 -1px rgba(205, 211, 223, .3); }
+  .by a:hover { color: var(--sand); box-shadow: inset 0 -1px var(--sand); }
+
+  /* ---- sections: number in the margin, question as the headline */
+  section.step { padding: 48px 0 88px; }
+  .sec-head { display: grid; grid-template-columns: 1fr 3fr auto; gap: 8px 24px; align-items: end; margin-bottom: 32px; }
+  .sec-head > div:first-child { display: contents; }
+  .sec-head .k { grid-row: 1 / 3; align-self: start; padding-top: 10px; font-size: var(--fs-s); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .sec-head h2 { grid-column: 2; margin: 0; font: 400 calc(var(--fs-h) * 1.25)/1 var(--serif); letter-spacing: -.01em; }
+  .sec-head p { grid-column: 2; margin: 0; color: var(--ink-2); font-size: var(--fs-s); max-width: 640px; }
+  .sec-head .actions { grid-column: 3; grid-row: 1 / 3; align-self: end; }
+
+  /* ---- 1. the map: full bleed, fades into the page, controls are plain type on the sky */
+  .map { position: relative; height: clamp(560px, 82vh, 920px); margin: 0 calc(50% - 50vw); background: var(--bg); }
+  .map::before, .map::after { content: ""; position: absolute; left: 0; right: 0; height: 90px; z-index: 2; pointer-events: none; }
+  .map::before { top: 0; background: linear-gradient(var(--bg), transparent); }
+  .map::after { bottom: 0; height: 120px; background: linear-gradient(transparent, var(--bg)); }
+  #sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  #sky.dragging { cursor: grabbing; }
+  #sky.over-star { cursor: pointer; }
+  .map .ov { position: absolute; z-index: 3; text-shadow: 0 1px 10px var(--bg), 0 0 2px var(--bg); }
+  .zoom { right: var(--gut); top: 28px; display: flex; flex-direction: column; gap: 2px; }
+  .zoom button { width: 32px; height: 32px; border: 0; background: var(--wash); border-radius: 50%; font-size: 16px; line-height: 1; color: var(--ink-2); }
+  .zoom button:hover { background: var(--wash-2); color: var(--ink); }
+  .time { left: var(--gut); bottom: 22px; display: flex; align-items: center; gap: 16px; font-size: var(--fs-s); }
+  .time button { border: 0; background: none; padding: 4px 0; color: var(--ink-3); font-variant-numeric: tabular-nums; transition: color .15s; }
+  .time button:hover { color: var(--ink); }
+  .time button[aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 -1px var(--sand); }
+  .time .play { width: 30px; height: 30px; padding: 0; border-radius: 50%; background: var(--wash); color: var(--ink); font-size: 11px; }
+  .time .sep { display: none; }
+  .legend { right: var(--gut); bottom: 22px; display: flex; flex-wrap: wrap; gap: 4px 16px; max-width: 560px; justify-content: flex-end; }
+  .legend button { display: flex; align-items: center; gap: 7px; border: 0; background: none; padding: 4px 0; font-size: var(--fs-s); color: var(--ink-2); transition: opacity .15s, color .15s; }
+  .legend button:hover { color: var(--ink); }
+  .legend button[aria-pressed="false"] { opacity: .3; }
+  .selcard { left: var(--gut); top: 28px; display: none; align-items: center; gap: 14px; max-width: min(520px, calc(100% - 120px)); }
+  .selcard.show { display: flex; }
+  .selcard .art { width: 48px; height: 48px; border-radius: 2px; }
+  .selcard .t b { font: 400 26px/1.05 var(--serif); }
+  .selcard .t small { color: var(--ink-2); }
+  .maphint { left: 50%; top: 34px; transform: translateX(-50%); font-size: var(--fs-s); color: var(--ink-2); transition: opacity .4s; pointer-events: none; white-space: nowrap; }
+  .maphint.gone { opacity: 0; }
+  .map-foot { display: grid; grid-template-columns: 1fr 3fr auto; gap: 24px; align-items: center; margin-top: 16px; font-size: var(--fs-s); color: var(--ink-3); }
+  .map-foot > span { grid-column: 2; max-width: 640px; }
+  .next { display: none; }
+  .next.show { display: inline-flex; }
+
+  /* ---- 2. compare */
+  .compare { display: grid; grid-template-columns: minmax(330px, 420px) 1fr; gap: 64px; align-items: start; }
+  .song-head { display: flex; gap: 16px; align-items: center; }
+  .art { width: 84px; height: 84px; border-radius: 2px; flex: none; background: var(--wash) center/cover; }
+  .song-head h3 { margin: 0; font: 400 32px/1 var(--serif); }
+  .song-head .by { color: var(--ink-2); margin-top: 4px; }
+  .song-head .meta { color: var(--ink-3); font-size: var(--fs-s); margin-top: 4px; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; margin: 18px 0 4px; }
+  #player iframe { width: 100%; margin-top: 12px; height: 80px; border: 0; border-radius: 6px; display: block; }
+  .divider { border: 0; margin: 28px 0 0; }
+  .radar-wrap svg { width: 100%; max-width: 380px; height: auto; overflow: visible; display: block; margin: 0 auto; }
+  .rkey { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: center; font-size: var(--fs-s); color: var(--ink-2); margin-top: 6px; }
+  .rkey i { display: inline-block; width: 14px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
+  .why { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 24px; padding: 16px; border-radius: 4px; background: var(--plane); }
+  .why .cap { grid-column: 1 / -1; font-size: var(--fs-s); color: var(--ink-2); margin-bottom: 4px; }
+  .why .cap b { color: var(--ink); font-weight: 500; }
+  .why .m { font-size: 12px; color: var(--ink-3); }
+  .why .m b { display: block; font: 400 30px/1.1 var(--serif); color: var(--ink); }
+  .why .track { height: 2px; background: rgba(205, 211, 223, .12); margin-top: 6px; overflow: hidden; }
+  .why .fill { height: 100%; background: var(--sand); transition: width .35s; }
+  details.tune { margin-top: 8px; border-radius: 4px; background: var(--wash); }
+  details.tune summary { padding: 12px 16px; cursor: pointer; font-size: var(--fs-s); color: var(--ink-2); list-style: none; display: flex; justify-content: space-between; gap: 8px; }
+  details.tune summary:hover { color: var(--ink); }
+  details.tune summary::-webkit-details-marker { display: none; }
+  details.tune summary::after { content: "+"; color: var(--ink-3); }
+  details.tune[open] summary::after { content: "−"; }
+  .tune-body { padding: 0 16px 14px; }
+  .slider { display: grid; grid-template-columns: 74px 1fr 60px; gap: 10px; align-items: center; font-size: var(--fs-s); color: var(--ink-2); margin: 8px 0; }
+  .slider .v { text-align: right; font-variant-numeric: tabular-nums; }
+  .slider .v.changed { color: var(--sand); }
+  .slider input { width: 100%; accent-color: var(--sand); }
+  .tune-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: var(--fs-s); color: var(--ink-3); margin-top: 8px; }
+  .focus { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: var(--fs-s); color: var(--ink-3); margin-bottom: 18px; }
+  .focus > span { margin-right: 6px; }
+  .recs { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 0 24px; }
+  .rec { display: flex; align-items: center; gap: 4px; border-radius: 4px; transition: background .15s; }
+  .rec:hover, .rec.active { background: var(--wash); }
+  .rec .go { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 10px 4px 10px 10px; }
+  .rec .pct { font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: var(--fs-s); }
+  .icon { width: 28px; height: 28px; border-radius: 50%; border: 0; background: none; color: var(--ink-3); flex: none; font-size: 13px; line-height: 1; display: grid; place-items: center; padding: 0; transition: background .15s, color .15s; }
+  .rec:hover .icon, .icon:hover { background: var(--wash); color: var(--ink); }
+  .icon.add.on { background: var(--mine); color: var(--bg); }
+  .rec .icon:last-child { margin-right: 6px; }
+  .trail { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: var(--fs-s); color: var(--ink-3); }
+  .trail button { background: none; border: 0; padding: 0; color: var(--ink-2); }
+  .trail button:hover { color: var(--ink); }
+  .empty { padding: 48px 32px; border-radius: 4px; background: var(--plane); color: var(--ink-2); font-size: var(--fs-s); }
+  .empty b { display: block; color: var(--ink); font: 400 32px/1.1 var(--serif); margin-bottom: 8px; }
+  .empty .try { margin-top: 18px; }
+  .col { display: flex; flex-direction: column; gap: 56px; min-width: 0; }
+
+  /* ---- 3. my sky */
+  .sky { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 64px; align-items: start; }
+  .mix .r { display: grid; grid-template-columns: 130px 1fr 40px; gap: 12px; align-items: center; font-size: var(--fs-s); color: var(--ink-2); margin: 8px 0; }
+  .mix .r span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mix .bar { height: 2px; background: rgba(205, 211, 223, .1); overflow: hidden; }
+  .mix .bar i { display: block; height: 100%; }
+  .mix .r span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+  .pick { border: 0; border-radius: 4px; padding: 14px; background: var(--wash); text-align: left; display: flex; flex-direction: column; gap: 4px; min-width: 0; cursor: pointer; transition: background .15s; }
+  .pick:hover { background: var(--wash-2); }
+  .pick .fam { font-size: 12px; display: flex; align-items: center; gap: 6px; }
+  .pick .fam .dot { width: 6px; height: 6px; }
+  .pick b { font: 400 21px/1.15 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 6px; }
+  .pick small { color: var(--ink-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pick .foot { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--ink-2); margin-top: 8px; }
+  .pick .new { color: var(--mine); }
+
+  footer { color: var(--ink-3); font-size: var(--fs-s); padding: 32px 24px 56px; }
+  footer a { color: var(--ink-2); }
+
+  #tip { position: fixed; pointer-events: none; z-index: 30; padding: 9px 12px; border-radius: 4px; font-size: var(--fs-s);
+    background: #161618; box-shadow: 0 12px 32px rgba(0, 0, 0, .55); max-width: 280px; opacity: 0; transition: opacity .12s; }
+  #tip.show { opacity: 1; }
+  #tip b { display: block; font-size: 14px; font-weight: 500; color: var(--ink); }
+  #tip span { color: var(--ink-3); }
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 12px); padding: 10px 18px; border-radius: 999px; z-index: 30; font-size: var(--fs-s);
+    background: var(--ink); color: var(--bg); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  #toast a { color: var(--bg); }
+
+  @media (max-width: 1000px) {
+    .hero { grid-template-columns: 1fr; }
+    .hero .side { grid-row: auto; }
+    .compare, .sky { grid-template-columns: 1fr; gap: 48px; }
+    .sec-head, .map-foot { grid-template-columns: 1fr; }
+    .sec-head .k, .sec-head h2, .sec-head p, .sec-head .actions, .map-foot > span { grid-column: 1; grid-row: auto; }
+    .legend { display: none; }
+    .steps .brand { display: none; }
+    .steps a em { display: none; }
+  }
+  @media (max-width: 640px) {
+    .wrap { padding: 0 16px; }
+    .map { height: 72vh; }
+    .time { right: var(--gut); overflow-x: auto; }
+    .why { grid-template-columns: repeat(3, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ the question that starts it all ============ -->
+<nav class="top" aria-label="Pages">
+  <div class="wrap">
+    <a class="brand" href="galaxy.html">Chart Busters</a>
+    <a class="tab" href="galaxy.html" aria-current="page">Songs</a>
+    <a class="tab" href="artists.html">Artists</a>
+    <a class="tab" href="distribution.html">The sky in numbers</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="eyebrow">Chart Busters — a map of how music sounds</div>
+  <h1>The Song<br><em>Galaxy</em></h1>
+  <div class="side">
+  <p><span id="nSongs"></span> songs, one star each. Songs that sound alike orbit close together; brighter stars are more popular. Start with a song you love.</p>
+  <div class="search">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" type="search" placeholder="Find a song or artist…" autocomplete="off" aria-label="Find a song or artist" aria-controls="results" />
+    <div id="results" class="results glass" role="listbox"></div>
+  </div>
+  <div class="try" id="try"><span>or try</span></div>
+  </div>
+</header>
+
+<!-- ============ where you are: explore -> compare -> my sky ============ -->
+<nav class="steps" aria-label="Steps">
+  <div class="wrap">
+    <span class="brand">The Song Galaxy</span>
+    <a href="#explore" data-step="explore"><span class="n">01</span>Explore</a>
+    <span class="arrow" aria-hidden="true">›</span>
+    <a href="#compare" data-step="compare"><span class="n">02</span>Compare <em id="stepSong"></em></a>
+    <span class="arrow" aria-hidden="true">›</span>
+    <a href="#mysky" data-step="mysky"><span class="n">03</span>My sky <em id="stepMine"></em></a>
+  </div>
+</nav>
+
+<main class="wrap">
+  <!-- ============ 1. explore ============ -->
+  <section class="step" id="explore" aria-labelledby="exploreTitle">
+    <div class="sec-head">
+      <div><div class="k">01 — Explore</div><h2 id="exploreTitle">Where does your song live?</h2>
+      <p>Each colour is a genre family. Zoom in to read song names; click any star to see what sounds like it.</p></div>
+    </div>
+    <div class="map" id="map">
+      <canvas id="sky" tabindex="0" role="img" aria-label="Song galaxy: every song is a star; songs that sound alike sit close together. Use the search box to pick a song, or focus the map and use the arrow keys and + / −."></canvas>
+      <div class="ov selcard glass" id="selCard">
+        <div class="art" id="selArt"></div>
+        <div class="t"><b id="selTitle"></b><small id="selBy"></small></div>
+        <a class="btn primary" href="#compare">Compare ↓</a>
+      </div>
+      <div class="ov maphint glass" id="mapHint">Drag to pan · click the map, then scroll to zoom · click a star</div>
+      <div class="ov zoom glass" role="group" aria-label="Zoom">
+        <button id="zin" aria-label="Zoom in">+</button>
+        <button id="zout" aria-label="Zoom out">−</button>
+        <button id="zreset" aria-label="Show the whole galaxy" style="font-size:15px">⤢</button>
+      </div>
+      <div class="ov time glass" role="group" aria-label="Light up one decade" id="time"></div>
+      <div class="ov legend glass" role="group" aria-label="Genre families" id="legend"></div>
+    </div>
+    <div class="map-foot">
+      <span>Position = how a song sounds (mood, energy, beat, vocals…), not when it came out. Use the decades to see each era's songs light up.</span>
+      <a class="btn next" href="#compare" id="nextCompare"></a>
+    </div>
+  </section>
+
+  <!-- ============ 2. compare ============ -->
+  <section class="step" id="compare" aria-labelledby="compareTitle">
+    <div class="sec-head">
+      <div><div class="k">02 — Compare</div><h2 id="compareTitle">What sounds like it, and why?</h2>
+      <p>The 12 nearest stars, and how each one lines up with your song.</p></div>
+    </div>
+    <div class="empty" id="compareEmpty">
+      <b>Pick a star first</b>
+      Search a song above or click any star in the galaxy. Its nearest songs, and why they match, show up here.
+      <div class="try" id="try2"></div>
+    </div>
+    <div class="compare" id="compareBody" hidden>
+      <!-- left: the song you picked -->
+      <div class="card">
+        <div class="song-head">
+          <div class="art" id="art"></div>
+          <div class="t" style="white-space:normal">
+            <h3 id="pTitle"></h3>
+            <div class="by" id="pBy"></div>
+            <div class="meta" id="pMeta"></div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="play">▶ Play</button>
+          <button class="btn" id="addSel">☆ Add to my sky</button>
+          <button class="btn" id="fit" title="Scroll up and show this song with its nearest stars">⌖ On the map</button>
+          <a class="btn" id="open" target="_blank" rel="noopener">Spotify ↗</a>
+        </div>
+        <div id="player"></div>
+        <hr class="divider">
+        <p class="label"><span>How it sounds</span><small>hover a song on the right to compare</small></p>
+        <div class="radar-wrap"><svg id="pRadar" viewBox="0 0 340 250" role="img" aria-label="Spider chart of this song's sound"></svg></div>
+        <div class="rkey" id="pKey"></div>
+        <div class="why" id="why"></div>
+        <details class="tune" id="tune">
+          <summary><span id="tuneSum">Tune this song: what if it were happier, faster…?</span></summary>
+          <div class="tune-body">
+            <div id="sliders"></div>
+            <div class="tune-foot"><span id="tuneNote"></span><button class="btn" id="tuneReset">↺ Reset</button></div>
+          </div>
+        </details>
+      </div>
+      <!-- right: what sounds like it -->
+      <div class="col">
+        <div class="card">
+          <p class="label"><span>Nearest stars</span><small id="recNote"></small></p>
+          <div class="focus" id="focus"></div>
+          <div class="recs" id="recs"></div>
+        </div>
+        <div class="card">
+          <p class="label"><span>Your path</span><small>every song you've jumped to · click to go back</small></p>
+          <div class="trail" id="trail"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 3. my sky ============ -->
+  <section class="step" id="mysky" aria-labelledby="skyTitle">
+    <div class="sec-head">
+      <div><div class="k">03 — My sky</div><h2 id="skyTitle">What does your taste look like?</h2>
+      <p id="skySub"></p></div>
+      <div class="actions" id="skyActions" style="margin:0">
+        <button class="btn" id="skyFit">✦ Show my constellation</button>
+        <button class="btn" id="skyClear">Clear all</button>
+      </div>
+    </div>
+    <div id="skyBody"></div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap" style="padding:0">Data: <a href="https://www.kaggle.com/datasets/maharshipandya/-spotify-tracks-dataset" target="_blank" rel="noopener">Spotify Tracks Dataset</a> (Kaggle), one entry per song. Mood, energy, danceability and acousticness are Spotify's own 0–100 scores; popularity is as of 2022. The galaxy is a UMAP projection of the same features the recommendations use.</div>
+</footer>
+
+<div id="tip" role="tooltip"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="data/all_songs.js"></script>
+<script src="data/galaxy.js"></script>
+<script src="data/artist_names.js"></script>
+<script>
+"use strict";
+// Data: data/all_songs.js (one row per song, sorted most popular first) and data/galaxy.js (a UMAP
+// layout of the same songs, built by data/build_galaxy.py). Row fields:
+// 0 title, 1 artists, 2 year, 3 mood, 4 energy, 5 dance, 6 acoustic, 7 bpm, 8 popularity, 9 family,
+// 10 genre, 11 trackId, 12 speech, 13 instr, 14 loudness, 15 explicit, 16 region, 17 labels
+const D = window.SONG_DATA, XY = window.GALAXY_XY, FAMS = window.SONG_FAMILIES, GENRES = window.SONG_GENRES;
+const N = D.length, $ = id => document.getElementById(id);
+const X = new Float32Array(N), Y = new Float32Array(N);
+for (let i = 0; i < N; i++) { X[i] = XY[2 * i] / 4095; Y[i] = XY[2 * i + 1] / 4095; }
+$("nSongs").textContent = N.toLocaleString("en-US");
+
+// One hue per genre family, picked to read like nebula light on a dark sky
+// star colours: warm sand/copper and cool blue/white, muted to sit inside one photographic palette
+const FAM_COLOR = ["#e3c396", "#c98a5a", "#b8673f", "#a35a5c", "#7f9bd6", "#e2a27a", "#bcae88", "#6378b8", "#cfd5df", "#8a8d96"];
+const SERIF = '"Instrument Serif", Georgia, serif';
+const FONT = '"Neue Haas Grotesk Text", "Helvetica Neue", Helvetica, Arial, sans-serif';
+const RGB = FAM_COLOR.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+const rgba = (f, a) => `rgba(${RGB[f][0]},${RGB[f][1]},${RGB[f][2]},${a})`;
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const SMOOTH = REDUCED ? "auto" : "smooth";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const short = (s, n = 28) => s.length > n ? s.slice(0, n - 1) + "…" : s;
+const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
+const genreName = i => GENRES[D[i][10]];
+
+// ------------------------------------------------------------------ similarity (same model as the Style Explorer)
+// Every audio feature is z-scored over all songs; genre, explicitness, language/region and era add penalties.
+const FEAT = [  // [column, weight, key]
+  [3, 1, "mood"], [4, 1, "energy"], [5, 1, "dance"], [6, 1, "acoustic"],
+  [12, 1.5, "speech"], [13, 1, "instr"], [7, 0.5, "bpm"], [14, 0.5, "loud"],
+];
+const NF = FEAT.length, Z = new Float32Array(N * NF), ZS = [];
+FEAT.forEach(([c], j) => {
+  let m = 0; for (let i = 0; i < N; i++) m += D[i][c]; m /= N;
+  let v = 0; for (let i = 0; i < N; i++) v += (D[i][c] - m) ** 2;
+  const sd = Math.sqrt(v / N) || 1; ZS[j] = { m, sd };
+  for (let i = 0; i < N; i++) Z[i * NF + j] = clamp((D[i][c] - m) / sd, -3, 3);
+});
+const zOf = (j, v) => clamp((v - ZS[j].m) / ZS[j].sd, -3, 3);
+const FJ = Object.fromEntries(FEAT.map(([, , k], j) => [k, j]));
+// The five "why they're close" dimensions, and the feature columns behind each
+const DIMS = [
+  { key: "beat",  label: "Beat",  js: [FJ.dance, FJ.bpm] },
+  { key: "vibe",  label: "Vibe",  js: [FJ.mood, FJ.energy, FJ.acoustic, FJ.loud] },
+  { key: "voice", label: "Voice", js: [FJ.speech, FJ.instr] },
+  { key: "style", label: "Style" },
+  { key: "era",   label: "Era" },
+];
+// "Match most on": audio dimensions get 4x their weight; genre / era / language become must-match filters
+const FOCUS = [
+  { key: "beat",  label: "Beat",  boost: DIMS[0].js },
+  { key: "vibe",  label: "Vibe",  boost: DIMS[1].js },
+  { key: "voice", label: "Voice", boost: DIMS[2].js },
+  { key: "style", label: "Genre", keep: (t, i) => D[i][17].some(l => t.labels.includes(l)) },
+  { key: "era",   label: "Era ±10y", keep: (t, i) => D[i][2] && Math.abs(D[i][2] - t.year) <= 10, usable: t => !!t.year },
+  { key: "lang",  label: "Language", keep: (t, i) => D[i][16] === t.region, title: "Approximate: from Spotify's regional genre labels (K-pop, Latin, Hindi film…)" },
+];
+const focusOn = new Set();
+
+function songTarget(i, tune) {
+  const z = Z.slice(i * NF, i * NF + NF), w = FEAT.map(f => f[1]);
+  if (tune) for (const k in tune) z[FJ[k]] = zOf(FJ[k], tune[k]);
+  return { z, w, self: i, fam: D[i][9], labels: D[i][17], explicit: D[i][15], region: D[i][16], year: D[i][2] };
+}
+function profileTarget(ids) {
+  const z = new Float32Array(NF);
+  ids.forEach(i => { for (let j = 0; j < NF; j++) z[j] += Z[i * NF + j] / ids.length; });
+  const most = f => { const c = new Map(); ids.forEach(i => c.set(f(i), (c.get(f(i)) || 0) + 1)); return [...c].sort((a, b) => b[1] - a[1])[0][0]; };
+  const years = ids.map(i => D[i][2]).filter(Boolean).sort((a, b) => a - b);
+  return { z, w: FEAT.map(f => f[1]), self: -1, fam: null, labels: null, explicit: most(i => D[i][15]), region: most(i => D[i][16]),
+           year: years.length ? years[years.length >> 1] : null };
+}
+function dist(t, b) {
+  let d = 0;
+  for (let j = 0; j < NF; j++) d += t.w[j] * (Z[b * NF + j] - t.z[j]) ** 2;
+  if (t.labels && !D[b][17].some(l => t.labels.includes(l))) d += D[b][9] !== t.fam ? 4 : 1;   // genre lane
+  if (D[b][15] !== t.explicit) d += 2;
+  if (D[b][16] !== t.region) d += 3;
+  d += t.year && D[b][2] ? Math.min(2, Math.abs(D[b][2] - t.year) / 20) : 0.5;
+  return Math.sqrt(d);
+}
+const matchPct = d => Math.round(100 * Math.exp(-d * d / 8));
+const baseTitle = s => s.toLowerCase().replace(/\s*[\(\[-].*$/, "").trim();
+const firstArtist = i => D[i][1].split(",")[0].trim().toLowerCase();
+const sameSong = (a, b) => a === b || (firstArtist(a) === firstArtist(b) &&
+  (baseTitle(D[a][0]).includes(baseTitle(D[b][0])) || baseTitle(D[b][0]).includes(baseTitle(D[a][0]))));
+function nearest(t, k = 12, { focus = new Set() } = {}) {
+  const on = FOCUS.filter(f => focus.has(f.key) && (!f.usable || f.usable(t)) && (f.boost || t.labels || f.key !== "style"));
+  if (on.length) { t = { ...t, w: t.w.slice() }; on.forEach(f => f.boost && f.boost.forEach(j => t.w[j] *= 4)); }
+  const keeps = on.filter(f => f.keep), best = [];   // [d, i], sorted, length <= k
+  for (let i = 0; i < N; i++) {
+    if (keeps.length && !keeps.every(f => f.keep(t, i))) continue;
+    const d = dist(t, i);
+    if (best.length === k && d >= best[k - 1][0]) continue;
+    if (t.self >= 0 && sameSong(t.self, i)) continue;
+    let p = best.length; while (p > 0 && best[p - 1][0] > d) p--;
+    best.splice(p, 0, [d, i]); if (best.length > k) best.pop();
+  }
+  return best.map(([d, i]) => ({ i, d, pct: matchPct(d) }));
+}
+// "Why they're close": one score per dimension, 100 = identical
+function why(t, b) {
+  return DIMS.map(dm => {
+    let v;
+    if (dm.js) { let s = 0, w = 0; dm.js.forEach(j => { s += FEAT[j][1] * (Z[b * NF + j] - t.z[j]) ** 2; w += FEAT[j][1]; }); v = Math.round(100 * Math.exp(-s / w / 2)); }
+    else if (dm.key === "style") v = D[b][17].some(l => t.labels.includes(l)) ? 100 : D[b][9] === t.fam ? 70 : 25;
+    else v = t.year && D[b][2] ? Math.max(0, 100 - Math.abs(t.year - D[b][2]) * 4) : null;
+    return [dm.label, v];
+  });
+}
+
+// ------------------------------------------------------------------ spider chart (same 8 features as the Style Explorer's)
+const RADAR = [
+  { label: "Mood",         get: i => D[i][3],  fmt: v => Math.round(v) },
+  { label: "Energy",       get: i => D[i][4],  fmt: v => Math.round(v) },
+  { label: "Dance",        get: i => D[i][5],  fmt: v => Math.round(v) },
+  { label: "Acoustic",     get: i => D[i][6],  fmt: v => Math.round(v) },
+  { label: "Spoken",       get: i => D[i][12], fmt: v => Math.round(v) },
+  { label: "Instrumental", get: i => D[i][13], fmt: v => Math.round(v) },
+  { label: "Tempo",        get: i => clamp((D[i][7] - 50) / 1.7), fmt: v => Math.round(50 + v * 1.7) + " BPM" },
+  { label: "Loudness",     get: i => clamp((D[i][14] + 30) / 30 * 100), fmt: v => Math.round(v * 0.3 - 30) + " dB" },
+];
+const TUNE_TO_RADAR = { mood: 0, energy: 1, dance: 2, acoustic: 3, bpm: 6 };
+const radarVals = i => RADAR.map(a => a.get(i));
+const avgVals = ids => RADAR.map(a => ids.reduce((t, i) => t + a.get(i), 0) / ids.length);
+// series: [{ vals, color, fill, dash, width }]; the first series' values are printed at the tips
+function radarSVG(series, { w = 340, h = 250, r = 88 } = {}) {
+  const cx = w / 2, cy = h / 2 + 4, n = RADAR.length;
+  const pt = (k, v) => { const a = -Math.PI / 2 + k * 2 * Math.PI / n; return [cx + Math.cos(a) * r * v / 100, cy + Math.sin(a) * r * v / 100]; };
+  let g = "";
+  [25, 50, 75, 100].forEach(v => g += `<polygon points="${RADAR.map((_, k) => pt(k, v).join(",")).join(" ")}" fill="none" stroke="rgba(205,211,223,${v === 100 ? .28 : .12})"/>`);
+  RADAR.forEach((a, k) => {
+    const [x, y] = pt(k, 100), [lx, ly] = pt(k, 122);
+    const anchor = Math.abs(lx - cx) < 4 ? "middle" : lx > cx ? "start" : "end";
+    g += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="rgba(205,211,223,.12)"/>` +
+         `<text x="${lx}" y="${ly}" font-size="11" fill="rgba(205,211,223,.6)" text-anchor="${anchor}">${a.label}</text>` +
+         `<text x="${lx}" y="${ly + 13}" font-size="11" font-weight="500" fill="${series[0].color}" text-anchor="${anchor}">${a.fmt(series[0].vals[k])}</text>`;
+  });
+  series.forEach(s => {
+    const pts = s.vals.map((v, k) => pt(k, Math.max(2, v)).map(n => n.toFixed(1)).join(",")).join(" ");
+    g += `<polygon points="${pts}" fill="${s.color}" fill-opacity="${s.fill || 0}" stroke="${s.color}" stroke-width="${s.width || 1.8}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ""} stroke-linejoin="round"/>`;
+  });
+  return g;
+}
+
+// ------------------------------------------------------------------ canvas + view (the map is one block of the page)
+const mapEl = $("map"), sky = $("sky"), ctx = sky.getContext("2d");
+const base = document.createElement("canvas"), bctx = base.getContext("2d");   // nebula + stars, redrawn when the view changes
+let W = 0, H = 0, DPR = 1;
+const view = { cx: 0.5, cy: 0.5, k: 1 };
+const MIN_K = 0.7, MAX_K = 90;
+const unit = () => Math.min(W, H) * 0.94 * view.k;   // CSS px per world unit
+const toSX = x => (x - view.cx) * unit() + W / 2, toSY = y => (y - view.cy) * unit() + H / 2;
+const toWX = sx => (sx - W / 2) / unit() + view.cx, toWY = sy => (sy - H / 2) / unit() + view.cy;
+const local = e => { const r = sky.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+function resize() {
+  DPR = Math.min(2, devicePixelRatio || 1); W = mapEl.clientWidth; H = mapEl.clientHeight;
+  for (const c of [sky, base]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
+  dirty = true; requestDraw();
+}
+
+// ------------------------------------------------------------------ filters: decade + family
+const lit = new Uint8Array(N).fill(1);
+const famOn = FAMS.map(() => true);
+let decade = null;   // e.g. 1980, or null for every year
+function relight() {
+  for (let i = 0; i < N; i++) {
+    const y = D[i][2];
+    lit[i] = famOn[D[i][9]] && (decade === null || (y && y >= decade && y < decade + 10)) ? 1 : 0;
+  }
+  buildNebula(); dirty = true; requestDraw();
+}
+
+// Draw order: dim stars first, then lit stars from faint to bright, grouped by colour so fillStyle changes rarely
+const BUCKETS = 8, bucketOf = i => Math.min(BUCKETS - 1, Math.floor(D[i][8] / (100 / BUCKETS)));
+const groups = FAMS.map(() => Array.from({ length: BUCKETS }, () => []));   // groups[f][b] = indexes
+for (let i = 0; i < N; i++) groups[D[i][9]][bucketOf(i)].push(i);
+
+function glowSprite(stops) {
+  const c = document.createElement("canvas"); c.width = c.height = 64;
+  const g = c.getContext("2d"), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  stops.forEach(([o, col]) => r.addColorStop(o, col)); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return c;
+}
+const sprites = FAM_COLOR.map((_, f) => glowSprite([[0, rgba(f, .9)], [.18, rgba(f, .35)], [.5, rgba(f, .08)], [1, rgba(f, 0)]]));
+const white = glowSprite([[0, "rgba(255,255,255,1)"], [.12, "rgba(255,250,235,.7)"], [.4, "rgba(255,240,210,.12)"], [1, "rgba(255,240,210,0)"]]);
+
+// Nebula: the star field rendered small and blurred by scaling, so density turns into coloured gas
+const NEB_FINE = 420, NEB_WIDE = 110;
+const nebFine = document.createElement("canvas"), nebWide = document.createElement("canvas");
+nebFine.width = nebFine.height = NEB_FINE; nebWide.width = nebWide.height = NEB_WIDE;
+function buildNebula() {
+  const g = nebFine.getContext("2d");
+  g.clearRect(0, 0, NEB_FINE, NEB_FINE); g.globalCompositeOperation = "lighter";
+  for (let f = 0; f < FAMS.length; f++) for (const on of [0, 1]) {
+    g.fillStyle = rgba(f, on ? 0.016 : 0.003);
+    for (const arr of groups[f]) for (const i of arr) if (lit[i] === on) g.fillRect(X[i] * NEB_FINE - 1, Y[i] * NEB_FINE - 1, 2, 2);
+  }
+  const w = nebWide.getContext("2d");
+  w.clearRect(0, 0, NEB_WIDE, NEB_WIDE); w.imageSmoothingQuality = "high"; w.globalCompositeOperation = "lighter";
+  for (let p = 0; p < 2; p++) w.drawImage(nebFine, 0, 0, NEB_WIDE, NEB_WIDE);
+}
+
+// Family labels sit on each family's densest patch
+const famLabel = FAMS.map((_, f) => {
+  const G = 24, cnt = new Uint16Array(G * G);
+  for (const arr of groups[f]) for (const i of arr) cnt[Math.min(G - 1, X[i] * G | 0) + Math.min(G - 1, Y[i] * G | 0) * G]++;
+  let best = 0; cnt.forEach((c, j) => { if (c > cnt[best]) best = j; });
+  return { x: (best % G + 0.5) / G, y: ((best / G | 0) + 0.5) / G };
+});
+
+// Spatial grid for hover / click
+const GRID = 160, cellStart = new Int32Array(GRID * GRID + 1), cellItems = new Int32Array(N);
+(() => {
+  const cellOf = i => Math.min(GRID - 1, X[i] * GRID | 0) + Math.min(GRID - 1, Y[i] * GRID | 0) * GRID;
+  for (let i = 0; i < N; i++) cellStart[cellOf(i) + 1]++;
+  for (let c = 0; c < GRID * GRID; c++) cellStart[c + 1] += cellStart[c];
+  const fill = cellStart.slice(0, -1);
+  for (let i = 0; i < N; i++) cellItems[fill[cellOf(i)]++] = i;
+})();
+function pick(sx, sy, radiusPx = 12) {
+  const wx = toWX(sx), wy = toWY(sy), r = radiusPx / unit();
+  const c0 = Math.max(0, (wx - r) * GRID | 0), c1 = Math.min(GRID - 1, (wx + r) * GRID | 0);
+  const r0 = Math.max(0, (wy - r) * GRID | 0), r1 = Math.min(GRID - 1, (wy + r) * GRID | 0);
+  let best = -1, bestScore = Infinity;
+  for (let row = r0; row <= r1; row++) for (let col = c0; col <= c1; col++) {
+    const c = col + row * GRID;
+    for (let p = cellStart[c]; p < cellStart[c + 1]; p++) {
+      const i = cellItems[p], special = hood.has(i) || mineSet.has(i);
+      if (!lit[i] && !special) continue;
+      const dd = Math.hypot(X[i] - wx, Y[i] - wy) / r;
+      if (dd > 1) continue;
+      const score = dd - D[i][8] / 250 - (special ? 0.5 : 0);   // prefer bright stars, your stars and the constellation
+      if (score < bestScore) { bestScore = score; best = i; }
+    }
+  }
+  return best;
+}
+
+// ------------------------------------------------------------------ state
+let dirty = true, raf = 0, hover = -1, focusRec = -1;
+let sel = -1, target = null, recs = [], hood = new Set();
+let tune = null, ghost = null;           // tuned slider values, and where such a song would sit
+const trail = [];                         // "Your path": songs visited, in order
+let mine = [], mineSet = new Set();       // "My sky": songs you added
+let showMine = false;                     // join your stars into a constellation on the map
+let mapVisible = true;                    // stop the pulse animation while the map is scrolled away
+function requestDraw() { if (!raf) raf = requestAnimationFrame(frame); }
+document.fonts && document.fonts.ready.then(() => { dirty = true; requestDraw(); });   // canvas labels use the web font
+
+// ------------------------------------------------------------------ drawing
+function drawBase() {
+  const g = bctx, s = unit();
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
+  const bg = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.75);
+  bg.addColorStop(0, "#101320"); bg.addColorStop(1, "#0b0b0c");
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+
+  // nebula gas: fades a little as you zoom in so single stars take over
+  g.globalCompositeOperation = "lighter"; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+  const x0 = toSX(0), y0 = toSY(0), fade = clamp(1.15 - Math.log2(view.k) * 0.13, 0.35, 1);
+  g.globalAlpha = 0.75 * fade; g.drawImage(nebWide, x0, y0, s, s);
+  g.globalAlpha = 0.35 * fade; g.drawImage(nebFine, x0, y0, s, s);
+
+  // stars
+  const zs = clamp(Math.pow(view.k, 0.42), 1, 4), dimSel = sel >= 0 ? 0.4 : 1;
+  const left = toWX(-20), right = toWX(W + 20), top = toWY(-20), bottom = toWY(H + 20);
+  const vis = i => X[i] > left && X[i] < right && Y[i] > top && Y[i] < bottom;
+  g.globalAlpha = 1;
+  for (let f = 0; f < FAMS.length; f++) {          // pass 1: stars outside the filter, as faint dust
+    g.fillStyle = rgba(f, 0.09 * dimSel); const r = 0.6 * zs;
+    for (const arr of groups[f]) for (const i of arr) if (!lit[i] && vis(i)) g.fillRect(toSX(X[i]) - r / 2, toSY(Y[i]) - r / 2, r, r);
+  }
+  for (let b = 0; b < BUCKETS; b++) {               // pass 2: lit stars, faint to bright
+    const size = (0.7 + b * 0.22) * zs, a = (0.16 + b * 0.09) * dimSel;
+    for (let f = 0; f < FAMS.length; f++) {
+      g.fillStyle = b >= 7 ? `rgba(255,248,232,${a})` : rgba(f, a);   // the brightest stars burn white
+      for (const i of groups[f][b]) if (lit[i] && vis(i)) g.fillRect(toSX(X[i]) - size / 2, toSY(Y[i]) - size / 2, size, size);
+    }
+  }
+  for (let b = 5; b < BUCKETS; b++) {               // glow halos around popular songs
+    const gs = (b - 3) * 5 * zs;
+    g.globalAlpha = (b === 7 ? 0.7 : 0.35) * dimSel;
+    for (let f = 0; f < FAMS.length; f++) for (const i of groups[f][b]) if (lit[i] && vis(i))
+      g.drawImage(sprites[f], toSX(X[i]) - gs / 2, toSY(Y[i]) - gs / 2, gs, gs);
+  }
+  g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+}
+
+function label(g, text, x, y, opts = {}) {
+  g.font = opts.font || "500 12px " + FONT;
+  g.textAlign = opts.align || "left"; g.textBaseline = "middle";
+  g.lineWidth = 4; g.strokeStyle = "rgba(11,11,12,.85)"; g.lineJoin = "round";
+  g.strokeText(text, x, y); g.fillStyle = opts.color || "rgba(205,211,223,.9)"; g.fillText(text, x, y);
+}
+function sparkle(g, x, y, r, color) {   // a four-pointed star: songs in "My sky"
+  g.fillStyle = color; g.beginPath();
+  for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 - Math.PI / 2, rr = k % 2 ? r * 0.32 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  g.closePath(); g.fill();
+}
+
+function frame(t) {
+  raf = 0;
+  if (!W) return;
+  const animating = stepTween(t);
+  if (dirty) { drawBase(); dirty = false; }
+  const g = ctx;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+  g.drawImage(base, 0, 0);
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const zs = clamp(Math.pow(view.k, 0.42), 1, 4);
+  const taken = [];
+  const free = (x, y, w, h) => { if (taken.some(r => x < r[0] + r[2] && x + w > r[0] && y < r[1] + r[3] && y + h > r[1])) return false; taken.push([x, y, w, h]); return true; };
+
+  // "My sky": your songs as cream sparkles; joined in the order you added them after "Show my constellation"
+  if (mine.length) {
+    if (showMine && mine.length > 1) {
+      g.strokeStyle = "rgba(185,198,228,.45)"; g.lineWidth = 1; g.setLineDash([2, 4]); g.beginPath();
+      mine.forEach((i, n) => n ? g.lineTo(toSX(X[i]), toSY(Y[i])) : g.moveTo(toSX(X[i]), toSY(Y[i]))); g.stroke(); g.setLineDash([]);
+    }
+    g.globalCompositeOperation = "lighter";
+    mine.forEach(i => { const x = toSX(X[i]), y = toSY(Y[i]); g.globalAlpha = 0.6; g.drawImage(white, x - 14, y - 14, 28, 28); g.globalAlpha = 1; sparkle(g, x, y, 7 + (i === hover ? 3 : 0), "#b9c6e4"); });
+    g.globalCompositeOperation = "source-over";
+    if (showMine && sel < 0) mine.forEach(i => { const txt = short(D[i][0], 24), x = toSX(X[i]) + 10, y = toSY(Y[i]);
+      g.font = "500 12px " + FONT; if (free(x, y - 8, g.measureText(txt).width + 4, 16)) label(g, txt, x, y, { color: "#b9c6e4" }); });
+  }
+
+  // constellation: lines from the selected star to its nearest songs
+  if (sel >= 0) {
+    const sx = toSX(X[sel]), sy = toSY(Y[sel]);
+    const fromX = ghost ? toSX(ghost.x) : sx, fromY = ghost ? toSY(ghost.y) : sy;   // a tuned song's matches hang off its ghost
+    g.globalCompositeOperation = "lighter";
+    recs.forEach(r => {
+      const x = toSX(X[r.i]), y = toSY(Y[r.i]);
+      const grad = g.createLinearGradient(fromX, fromY, x, y);
+      grad.addColorStop(0, "rgba(217,183,142,.55)"); grad.addColorStop(1, rgba(D[r.i][9], r.i === focusRec ? 0.9 : 0.45));
+      g.strokeStyle = grad; g.lineWidth = r.i === focusRec ? 1.6 : 0.9; g.beginPath(); g.moveTo(fromX, fromY); g.lineTo(x, y); g.stroke();
+      const gs = (r.i === focusRec ? 34 : 22) * Math.min(1.6, zs);
+      g.drawImage(sprites[D[r.i][9]], x - gs / 2, y - gs / 2, gs, gs);
+      g.fillStyle = "rgba(255,250,240,.95)"; g.beginPath(); g.arc(x, y, 1.8 + zs * 0.4, 0, 7); g.fill();
+    });
+    if (trail.length > 1) {   // the path you travelled
+      g.setLineDash([2, 5]); g.strokeStyle = "rgba(205,211,223,.4)"; g.lineWidth = 1; g.beginPath();
+      trail.forEach((i, n) => n ? g.lineTo(toSX(X[i]), toSY(Y[i])) : g.moveTo(toSX(X[i]), toSY(Y[i]))); g.stroke(); g.setLineDash([]);
+    }
+    // the selected star: bigger, white-hot, pulsing at the song's tempo
+    const beat = REDUCED ? 0 : ((t / 1000) * (D[sel][7] / 60)) % 1;
+    const big = 70 + 14 * Math.min(2, zs - 1);
+    g.drawImage(sprites[D[sel][9]], sx - big, sy - big, big * 2, big * 2);
+    g.drawImage(white, sx - big / 2, sy - big / 2, big, big);
+    g.globalCompositeOperation = "source-over";
+    if (!REDUCED) { g.strokeStyle = `rgba(217,183,142,${0.55 * (1 - beat)})`; g.lineWidth = 1.5; g.beginPath(); g.arc(sx, sy, 10 + beat * 26, 0, 7); g.stroke(); }
+    g.strokeStyle = "rgba(217,183,142,.8)"; g.lineWidth = 1; g.beginPath(); g.arc(sx, sy, 9, 0, 7); g.stroke();
+    if (ghost) {   // the tuned version: a dashed ghost star where songs like it live
+      g.strokeStyle = "rgba(217,183,142,.7)"; g.setLineDash([3, 4]); g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(sx, sy); g.lineTo(fromX, fromY); g.stroke();
+      g.beginPath(); g.arc(fromX, fromY, 11, 0, 7); g.stroke(); g.setLineDash([]);
+      free(fromX + 14, fromY - 8, 110, 16); label(g, "Tuned version", fromX + 16, fromY, { color: "#d9b78e" });
+    }
+    g.font = "400 21px " + SERIF;
+    free(sx + 14, sy - 26, g.measureText(short(D[sel][0], 40)).width + 8, 40);
+    label(g, short(D[sel][0], 40), sx + 16, sy - 11, { font: "400 21px " + SERIF, color: "#e3e8f1" });
+    label(g, short(D[sel][1], 40), sx + 16, sy + 11, { color: "rgba(205,211,223,.7)" });
+    recs.forEach(r => {
+      const x = toSX(X[r.i]) + 8, y = toSY(Y[r.i]), txt = short(D[r.i][0], 24);
+      g.font = "500 12px " + FONT; const w = g.measureText(txt).width;
+      if (x > -50 && x < W && y > 0 && y < H && (r.i === focusRec || free(x, y - 8, w + 4, 16)))
+        label(g, txt, x, y, { color: r.i === focusRec ? "#fff" : "rgba(205,211,223,.75)" });
+    });
+  }
+
+  if (hover >= 0 && hover !== sel) {   // hover ring
+    const x = toSX(X[hover]), y = toSY(Y[hover]);
+    g.strokeStyle = "rgba(255,255,255,.85)"; g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, 7, 0, 7); g.stroke();
+  }
+
+  // family names at low zoom, song names of bright stars when zoomed in (only with nothing selected)
+  const famA = clamp(1.9 - view.k * 0.5, 0, 1);
+  if (famA > 0.02 && sel < 0) FAMS.forEach((name, f) => {
+    if (!famOn[f]) return;
+    g.globalAlpha = famA;
+    label(g, name.toLowerCase(), toSX(famLabel[f].x), toSY(famLabel[f].y), { font: "500 12px " + FONT, align: "center", color: "rgba(205,211,223,.9)" });
+    g.globalAlpha = 1;
+  });
+  if (view.k > 2.2 && sel < 0 && !showMine) {
+    const maxLabels = Math.min(36, Math.round((view.k - 2) * 8));
+    let shown = 0;
+    for (let i = 0; i < N && shown < maxLabels && i < 30000; i++) {   // rows are sorted by popularity
+      if (!lit[i] || mineSet.has(i)) continue;
+      const x = toSX(X[i]), y = toSY(Y[i]);
+      if (x < 0 || x > W - 80 || y < 10 || y > H - 10) continue;
+      const txt = short(D[i][0], 22); g.font = "500 11px " + FONT;
+      if (!free(x + 6, y - 7, g.measureText(txt).width + 4, 14)) continue;
+      label(g, txt, x + 7, y, { font: "500 11px " + FONT, color: "rgba(205,211,223,.62)" });
+      shown++;
+    }
+  }
+  if (animating || (sel >= 0 && !REDUCED && mapVisible)) requestDraw();
+}
+
+// ------------------------------------------------------------------ camera moves
+let tween = null;
+const ease = p => p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+function flyTo(cx, cy, k, ms = 900) {
+  k = clamp(k, MIN_K, MAX_K);
+  if (REDUCED) ms = 0;
+  tween = { from: { ...view }, to: { cx, cy, k }, t0: performance.now(), ms };
+  requestDraw();
+}
+function stepTween(t) {
+  if (!tween) return false;
+  const p = tween.ms ? Math.min(1, (t - tween.t0) / tween.ms) : 1, e = ease(p);
+  const { from, to } = tween;
+  // zoom in log space, and pull out a little mid-flight on long trips so you see where you are going
+  const dip = Math.min(0.6, Math.hypot(to.cx - from.cx, to.cy - from.cy) * 2.5) * Math.sin(Math.PI * e);
+  view.k = Math.exp(Math.log(from.k) + (Math.log(to.k) - Math.log(from.k)) * e - dip);
+  view.cx = from.cx + (to.cx - from.cx) * e; view.cy = from.cy + (to.cy - from.cy) * e;
+  dirty = true;
+  if (p >= 1) tween = null;
+  return true;
+}
+function zoomAt(f, sx = W / 2, sy = H / 2) {
+  tween = null;
+  const wx = toWX(sx), wy = toWY(sy);
+  view.k = clamp(view.k * f, MIN_K, MAX_K);
+  view.cx = wx - (sx - W / 2) / unit(); view.cy = wy - (sy - H / 2) / unit();
+  dirty = true; requestDraw();
+}
+function fitTo(ids) {
+  if (!ids.length) return;
+  let x0 = 1, x1 = 0, y0 = 1, y1 = 0;
+  ids.forEach(i => { x0 = Math.min(x0, X[i]); x1 = Math.max(x1, X[i]); y0 = Math.min(y0, Y[i]); y1 = Math.max(y1, Y[i]); });
+  const m = Math.min(W, H) * 0.94;
+  const k = Math.min((W - 160) / Math.max(0.01, x1 - x0), (H - 180) / Math.max(0.01, y1 - y0)) / m;
+  flyTo((x0 + x1) / 2, (y0 + y1) / 2, Math.min(k, 12), 1100);
+}
+// The reader asked to see something on the map: scroll it into view (if it isn't), then move the camera
+function toMap(then) {
+  const r = mapEl.getBoundingClientRect();
+  if (r.top < 96 || r.bottom > innerHeight) scrollTo({ top: scrollY + r.top - 96, behavior: SMOOTH });   // the whole map, just under the page nav + step bar
+  then();
+}
+
+// ------------------------------------------------------------------ selecting a star
+const artCache = new Map();
+function loadArt(i, els) {
+  const id = D[i][11]; els.forEach(el => el.style.backgroundImage = "");
+  const put = url => { if (url && sel === i) els.forEach(el => el.style.backgroundImage = `url("${url}")`); };
+  if (artCache.has(id)) return put(artCache.get(id));
+  fetch(`https://open.spotify.com/oembed?url=https://open.spotify.com/track/${id}`)
+    .then(r => r.ok ? r.json() : null).then(j => { const u = j && j.thumbnail_url; artCache.set(id, u); put(u); }).catch(() => {});
+}
+function select(i, { fromTrail = false } = {}) {
+  if (i < 0) return deselect();
+  sel = i; tune = null; ghost = null;
+  if (!fromTrail) { if (trail[trail.length - 1] !== i) trail.push(i); if (trail.length > 12) trail.shift(); }
+  const row = D[i];
+  // in the map: a small "you are here" card that points down to step 2
+  $("selTitle").textContent = row[0]; $("selBy").textContent = row[1];
+  $("selCard").classList.add("show"); mapEl.classList.add("has-sel");
+  $("nextCompare").classList.add("show"); $("nextCompare").textContent = `Compare “${short(row[0], 26)}” with its 12 nearest songs ↓`;
+  $("stepSong").textContent = "· " + short(row[0], 22);
+  // step 2
+  $("compareEmpty").hidden = true; $("compareBody").hidden = false;
+  $("pTitle").textContent = row[0]; $("pBy").innerHTML = artistLinks(row[1]);
+  $("pMeta").innerHTML = `<span style="color:${FAM_COLOR[row[9]]}">●</span> ${esc(FAMS[row[9]])} · ${esc(genreName(i))} · ${row[2] || "year unknown"} · ${row[7]} BPM`;
+  $("open").href = `https://open.spotify.com/track/${row[11]}`;
+  $("player").innerHTML = ""; $("play").textContent = "▶ Play";
+  loadArt(i, [$("art"), $("selArt")]);
+  buildSliders(); renderFocus(); recompute(); renderTrail(); syncAddButtons();
+  flyTo(X[i], Y[i], Math.max(view.k, 7));
+  $("mapHint").classList.add("gone");
+}
+function recompute() {   // nearest stars for the selected song (tuned or not), with the "Match most on" choices
+  target = songTarget(sel, tune);
+  recs = nearest(target, 12, { focus: focusOn });
+  hood = new Set(recs.map(r => r.i));
+  if (!hood.has(focusRec)) focusRec = recs.length ? recs[0].i : -1;
+  const top = recs.slice(0, 3);
+  ghost = tune && top.length ? { x: top.reduce((s, r) => s + X[r.i], 0) / top.length, y: top.reduce((s, r) => s + Y[r.i], 0) / top.length } : null;
+  const on = FOCUS.filter(f => focusOn.has(f.key) && (!f.usable || f.usable(target))).map(f => f.label.toLowerCase());
+  $("recNote").textContent = (tune ? "for the tuned version · " : "") + (on.length ? "matching most on " + on.join(", ") : "% = overall match");
+  $("recs").innerHTML = recs.length ? recs.map(r => `<div class="rec" data-i="${r.i}">
+      <button class="go" data-go="${r.i}" title="Compare from this song instead"><span class="dot" style="color:${FAM_COLOR[D[r.i][9]]}"></span>
+      <span class="t"><b>${esc(D[r.i][0])}</b><small>${esc(D[r.i][1])} · ${D[r.i][2] || "—"}</small></span>
+      <span class="pct">${r.pct}%</span></button>
+      <button class="icon" data-map="${r.i}" aria-label="Show ${esc(D[r.i][0])} on the map" title="Show on the map">⌖</button>
+      <button class="icon add ${mineSet.has(r.i) ? "on" : ""}" data-add="${r.i}" aria-label="Add ${esc(D[r.i][0])} to my sky" title="Add to my sky">${mineSet.has(r.i) ? "✦" : "+"}</button></div>`).join("")
+    : `<p style="color:var(--ink-3);font-size:13px;margin:0">No songs pass every "Match most on" filter. Turn one off.</p>`;
+  renderWhy(); dirty = true; requestDraw();
+}
+function deselect() {
+  sel = -1; target = null; recs = []; hood = new Set(); focusRec = -1; trail.length = 0; tune = null; ghost = null;
+  $("selCard").classList.remove("show"); mapEl.classList.remove("has-sel"); $("nextCompare").classList.remove("show");
+  $("stepSong").textContent = "";
+  $("compareEmpty").hidden = false; $("compareBody").hidden = true; $("player").innerHTML = "";
+  dirty = true; requestDraw();
+}
+// The spider chart: this song (gold) against the star you're looking at, plus My sky if you have one
+function renderWhy() {
+  const series = [], key = [];
+  const selVals = radarVals(sel);
+  if (tune) {
+    const tv = selVals.slice();
+    for (const k in tune) tv[TUNE_TO_RADAR[k]] = k === "bpm" ? clamp((tune[k] - 50) / 1.7) : tune[k];
+    series.push({ vals: tv, color: "#d9b78e", fill: 0.16, dash: "5 3" }, { vals: selVals, color: "rgba(217,183,142,.45)", width: 1 });
+    key.push(`<span><i style="border-color:#d9b78e;border-top-style:dashed"></i>Tuned</span>`, `<span><i style="border-color:rgba(217,183,142,.45)"></i>Original</span>`);
+  } else {
+    series.push({ vals: selVals, color: "#d9b78e", fill: 0.16 });
+    key.push(`<span><i style="border-color:#d9b78e"></i>${esc(short(D[sel][0], 24))}</span>`);
+  }
+  if (focusRec >= 0) {
+    const c = FAM_COLOR[D[focusRec][9]];
+    series.push({ vals: radarVals(focusRec), color: c, fill: 0.08 });
+    key.push(`<span><i style="border-color:${c}"></i>${esc(short(D[focusRec][0], 24))}</span>`);
+  }
+  if (mine.length) { series.push({ vals: avgVals(mine), color: "#b9c6e4", dash: "2 3", width: 1.2 }); key.push(`<span><i style="border-color:#b9c6e4;border-top-style:dotted"></i>My sky</span>`); }
+  $("pRadar").innerHTML = radarSVG(series);
+  $("pKey").innerHTML = key.join("");
+  const box = $("why");
+  if (focusRec < 0) { box.innerHTML = ""; return; }
+  const r = recs.find(r => r.i === focusRec);
+  box.innerHTML = `<div class="cap">Why <b>${esc(short(D[focusRec][0], 34))}</b> is close · ${r.pct}% match</div>` +
+    why(target, focusRec).map(([k, v]) => `<div class="m">${k}<b>${v === null ? "—" : v}</b><div class="track"><div class="fill" style="width:${v ?? 0}%"></div></div></div>`).join("");
+  document.querySelectorAll("#recs .rec").forEach(b => b.classList.toggle("active", +b.dataset.i === focusRec));
+}
+function setFocusRec(i) { if (i !== focusRec) { focusRec = i; renderWhy(); requestDraw(); } }
+function renderTrail() {
+  $("trail").innerHTML = trail.map((i, n) => (n ? "<span>→</span>" : "") +
+    `<button data-i="${i}" ${i === sel ? 'aria-current="true" style="color:var(--accent);text-decoration:none"' : ""}>${esc(short(D[i][0], 26))}</button>`).join("");
+}
+function renderFocus() {
+  const t = songTarget(sel);
+  $("focus").innerHTML = `<span>Match most on</span>` + FOCUS.map(f => {
+    const ok = !f.usable || f.usable(t);
+    return `<button class="chip" data-f="${f.key}" aria-pressed="${focusOn.has(f.key) && ok}" ${ok ? "" : "disabled"} ${f.title ? `title="${f.title}"` : ""}>${f.label}</button>`;
+  }).join("");
+}
+$("focus").addEventListener("click", e => {
+  const b = e.target.closest("[data-f]"); if (!b) return;
+  const k = b.dataset.f; focusOn.has(k) ? focusOn.delete(k) : focusOn.add(k);
+  renderFocus(); recompute();
+});
+$("recs").addEventListener("click", e => {
+  const a = e.target.closest("[data-add]"); if (a) return toggleMine(+a.dataset.add);
+  const m = e.target.closest("[data-map]"); if (m) { const i = +m.dataset.map; setFocusRec(i); return toMap(() => fitTo([sel, i])); }
+  const g = e.target.closest("[data-go]"); if (g) select(+g.dataset.go);   // stay in step 2: compare from that song now
+});
+$("recs").addEventListener("mouseover", e => { const b = e.target.closest(".rec"); if (b) setFocusRec(+b.dataset.i); });
+$("recs").addEventListener("focusin", e => { const b = e.target.closest(".rec"); if (b) setFocusRec(+b.dataset.i); });
+$("trail").addEventListener("click", e => { const b = e.target.closest("button"); if (b) select(+b.dataset.i, { fromTrail: true }); });
+$("fit").onclick = () => toMap(() => fitTo([sel, ...recs.map(r => r.i)]));
+$("addSel").onclick = () => toggleMine(sel);
+$("play").onclick = () => {
+  if ($("player").innerHTML) { $("player").innerHTML = ""; $("play").textContent = "▶ Play"; return; }
+  $("player").innerHTML = `<iframe title="Spotify player" src="https://open.spotify.com/embed/track/${D[sel][11]}?utm_source=generator&theme=0" allow="autoplay; clipboard-write; encrypted-media" loading="lazy"></iframe>`;
+  $("play").textContent = "■ Stop";
+};
+
+// ------------------------------------------------------------------ tune this song (the Style Explorer's sliders)
+const TUNE = [
+  { key: "mood",     label: "Mood",     min: 0,  max: 100, col: 3 },
+  { key: "energy",   label: "Energy",   min: 0,  max: 100, col: 4 },
+  { key: "dance",    label: "Dance",    min: 0,  max: 100, col: 5 },
+  { key: "acoustic", label: "Acoustic", min: 0,  max: 100, col: 6 },
+  { key: "bpm",      label: "Tempo",    min: 50, max: 220, col: 7, unit: " BPM" },
+];
+let tuneTimer = 0;
+function buildSliders() {
+  $("sliders").innerHTML = TUNE.map(s => `<label class="slider"><span>${s.label}</span>
+    <input type="range" min="${s.min}" max="${s.max}" value="${clamp(D[sel][s.col], s.min, s.max)}" data-k="${s.key}" aria-label="${s.label}">
+    <span class="v" id="v-${s.key}">${D[sel][s.col]}${s.unit || ""}</span></label>`).join("");
+  syncTuneText();
+}
+function syncTuneText() {
+  const keys = tune ? Object.keys(tune) : [];
+  $("tuneSum").textContent = keys.length ? `Tuned: ${keys.map(k => TUNE.find(s => s.key === k).label.toLowerCase()).join(", ")}` : "Tune this song: what if it were happier, faster…?";
+  $("tuneNote").textContent = keys.length ? "On the map, a dashed ring marks where songs like the tuned version live." : "Move a slider to find songs like a different version of this one.";
+}
+$("sliders").addEventListener("input", e => {
+  const inp = e.target; if (!inp.dataset.k) return;
+  const s = TUNE.find(s => s.key === inp.dataset.k), v = +inp.value, orig = D[sel][s.col];
+  tune = tune || {};
+  if (Math.abs(v - orig) < 1) delete tune[s.key]; else tune[s.key] = v;
+  if (!Object.keys(tune).length) tune = null;
+  const out = $("v-" + s.key); out.textContent = v + (s.unit || ""); out.classList.toggle("changed", Math.abs(v - orig) >= 1);
+  syncTuneText();
+  clearTimeout(tuneTimer); tuneTimer = setTimeout(recompute, 90);
+});
+$("tuneReset").onclick = () => { tune = null; buildSliders(); recompute(); };
+
+// ------------------------------------------------------------------ my sky: add songs, see your style profile
+const STORE = "cb-galaxy-mysky";
+const byTrack = new Map(D.map((r, i) => [r[11], i]));
+try { mine = (JSON.parse(localStorage.getItem(STORE)) || []).map(id => byTrack.get(id)).filter(i => i !== undefined); } catch (e) { mine = []; }
+mineSet = new Set(mine);
+function saveMine() { try { localStorage.setItem(STORE, JSON.stringify(mine.map(i => D[i][11]))); } catch (e) {} }
+function toggleMine(i) {
+  if (mineSet.has(i)) { mine = mine.filter(x => x !== i); toast(`Removed “${esc(short(D[i][0], 30))}” from your sky`); }
+  else { mine.push(i); toast(`✦ “${esc(short(D[i][0], 30))}” added · <a href="#mysky">see your profile ↓</a>`); }
+  mineSet = new Set(mine); saveMine();
+  syncAddButtons(); renderSky(); if (sel >= 0) renderWhy();
+  dirty = true; requestDraw();
+}
+function syncAddButtons() {
+  $("stepMine").textContent = mine.length ? `· ${mine.length}` : "";
+  if (sel >= 0) { const on = mineSet.has(sel); $("addSel").textContent = on ? "✦ In my sky" : "☆ Add to my sky"; $("addSel").classList.toggle("on", on); }
+  document.querySelectorAll("#recs [data-add]").forEach(b => { const on = mineSet.has(+b.dataset.add); b.classList.toggle("on", on); b.textContent = on ? "✦" : "+"; });
+}
+function renderSky() {
+  const body = $("skyBody");
+  $("skyActions").style.display = mine.length ? "" : "none";
+  if (!mine.length) {
+    $("skySub").textContent = "Add songs you like with ☆ and your style profile builds itself here.";
+    body.innerHTML = `<div class="empty"><b>Your sky is empty</b>In step 2, press <span style="color:var(--mine)">☆ Add to my sky</span> on your song, or <span style="color:var(--mine)">+</span> next to any of its nearest stars.<br>Your songs light up as cream sparkles on the map, and your sound, genre mix and new picks appear here.</div>`;
+    return;
+  }
+  $("skySub").textContent = `${mine.length} song${mine.length > 1 ? "s" : ""}, saved in this browser. Hover a song to compare it with your profile.`;
+  const cnt = new Map(); mine.forEach(i => { const g = D[i][10]; cnt.set(g, (cnt.get(g) || 0) + 1); });
+  const mix = [...cnt].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  // picks across genre families: the song in each family closest to your profile
+  const t = profileTarget(mine), bestByFam = FAMS.map(() => null), fams = new Set(mine.map(i => D[i][9]));
+  for (let i = 0; i < N; i++) {
+    if (mineSet.has(i)) continue;
+    const f = D[i][9], d = dist(t, i);
+    if (bestByFam[f] && d >= bestByFam[f].d) continue;
+    if (mine.some(m => sameSong(m, i))) continue;
+    bestByFam[f] = { i, d };
+  }
+  const picks = bestByFam.filter(Boolean).sort((a, b) => a.d - b.d);
+  body.innerHTML = `<div class="sky">
+    <div class="card">
+      <p class="label"><span>Your sound</span><small>average of your songs</small></p>
+      <div class="radar-wrap"><svg id="skyRadar" viewBox="0 0 340 250" role="img" aria-label="Spider chart of your style profile"></svg></div>
+      <div class="rkey" id="skyKey"></div>
+    </div>
+    <div class="col">
+      <div class="card">
+        <p class="label"><span>Genre mix</span></p>
+        <div class="mix">${mix.map(([g, n]) => `<div class="r"><span>${esc(GENRES[g])}</span><span class="bar"><i style="width:${n / mine.length * 100}%;background:${FAM_COLOR[D[mine.find(i => D[i][10] === g)][9]]}"></i></span><span>${Math.round(n / mine.length * 100)}%</span></div>`).join("")}</div>
+      </div>
+      <div class="card">
+        <p class="label"><span>Your songs</span><small>click one to compare from it</small></p>
+        <div class="recs">${mine.map(i => `<div class="rec" data-i="${i}"><button class="go" data-go="${i}"><span class="dot" style="color:${FAM_COLOR[D[i][9]]}"></span>
+          <span class="t"><b>${esc(D[i][0])}</b><small>${esc(D[i][1])} · ${D[i][2] || "—"}</small></span></button>
+          <button class="icon add on" data-add="${i}" aria-label="Remove ${esc(D[i][0])}" title="Remove from my sky">✕</button></div>`).join("")}</div>
+      </div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:18px">
+    <p class="label"><span>Picks across genres</span><small>the song in each genre family closest to your profile · “new” = a family you haven't added yet</small></p>
+    <div class="picks">${picks.map(p => `<div class="pick" data-i="${p.i}" role="button" tabindex="0" title="Compare from this song">
+      <span class="fam" style="color:${FAM_COLOR[D[p.i][9]]}"><span class="dot"></span>${esc(FAMS[D[p.i][9]])}${fams.has(D[p.i][9]) ? "" : ` <span class="new">· new</span>`}</span>
+      <b>${esc(D[p.i][0])}</b><small>${esc(D[p.i][1])}</small>
+      <span class="foot"><span>${matchPct(p.d)}% match</span><button class="icon add" data-add="${p.i}" aria-label="Add ${esc(D[p.i][0])} to my sky">+</button></span></div>`).join("")}</div>
+  </div>`;
+  drawSkyRadar(-1);
+}
+function drawSkyRadar(extra) {
+  const svg = $("skyRadar"); if (!svg) return;
+  const series = [{ vals: avgVals(mine), color: "#b9c6e4", fill: 0.14 }], key = [`<span><i style="border-color:#b9c6e4"></i>My sky (${mine.length} songs)</span>`];
+  if (extra >= 0) { const c = FAM_COLOR[D[extra][9]]; series.push({ vals: radarVals(extra), color: c, fill: 0.06 }); key.push(`<span><i style="border-color:${c}"></i>${esc(short(D[extra][0], 24))}</span>`); }
+  svg.innerHTML = radarSVG(series); $("skyKey").innerHTML = key.join("");
+}
+// picking a song from your sky starts a new comparison: go back up to step 2
+const compareFrom = i => { showMine = false; select(i); $("compare").scrollIntoView({ behavior: SMOOTH, block: "start" }); };
+$("skyBody").addEventListener("click", e => {
+  const a = e.target.closest("[data-add]"); if (a) { e.stopPropagation(); return toggleMine(+a.dataset.add); }
+  const g = e.target.closest("[data-go], .pick"); if (g) compareFrom(+(g.dataset.go ?? g.dataset.i));
+});
+$("skyBody").addEventListener("keydown", e => { const p = e.target.closest(".pick"); if (p && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); compareFrom(+p.dataset.i); } });
+$("skyBody").addEventListener("mouseover", e => {
+  const r = e.target.closest("[data-i]"), i = r ? +r.dataset.i : -1;
+  if (i !== hover) { hover = i; drawSkyRadar(i); requestDraw(); }
+});
+$("skyBody").addEventListener("mouseleave", () => { hover = -1; drawSkyRadar(-1); requestDraw(); });
+$("skyFit").onclick = () => toMap(() => { showMine = true; if (sel >= 0) deselect(); fitTo(mine); });
+$("skyClear").onclick = () => {
+  if (!confirm(`Remove all ${mine.length} songs from your sky?`)) return;
+  mine = []; mineSet = new Set(); showMine = false; saveMine(); syncAddButtons(); renderSky(); if (sel >= 0) renderWhy(); dirty = true; requestDraw();
+};
+
+let toastTimer = 0;
+function toast(html) { const t = $("toast"); t.innerHTML = html; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2600); }
+
+// ------------------------------------------------------------------ pointer: pan, zoom, hover, click
+// The page scrolls past the map, so a plain mouse wheel only zooms once you've clicked into the map
+// (until the pointer leaves it). Trackpad pinch, ⌘/Ctrl + wheel and the +/− buttons always zoom.
+let mapActive = false;
+const pointers = new Map();
+let drag = null, moved = 0, pinch = null;
+sky.addEventListener("pointerdown", e => {
+  mapActive = true; $("mapHint").classList.add("gone");
+  sky.setPointerCapture(e.pointerId); pointers.set(e.pointerId, local(e));
+  if (pointers.size === 1) { const [x, y] = local(e); drag = { x, y }; moved = 0; tween = null; }
+  if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) }; drag = null; moved = 99; }
+});
+sky.addEventListener("pointermove", e => {
+  const [lx, ly] = local(e);
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, [lx, ly]);
+  if (pinch && pointers.size === 2) {
+    const [a, b] = [...pointers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    zoomAt(d / pinch.d, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pinch.d = d; return;
+  }
+  if (drag) {
+    const dx = lx - drag.x, dy = ly - drag.y; moved += Math.abs(dx) + Math.abs(dy);
+    if (moved > 4) { sky.classList.add("dragging"); view.cx -= dx / unit(); view.cy -= dy / unit(); dirty = true; hideTip(); requestDraw(); }
+    drag = { x: lx, y: ly }; return;
+  }
+  const i = pick(lx, ly);
+  if (i !== hover) { hover = i; requestDraw(); }
+  sky.classList.toggle("over-star", i >= 0);
+  if (i >= 0) { if (sel >= 0 && hood.has(i)) setFocusRec(i); showTip(i, e.clientX, e.clientY); } else hideTip();
+});
+const endPointer = e => {
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinch = null;
+  if (drag && moved <= 4 && e.type === "pointerup") {
+    const i = pick(...local(e));
+    if (i >= 0) { showMine = false; select(i); } else if (sel >= 0) deselect();
+  }
+  drag = null; sky.classList.remove("dragging");
+};
+sky.addEventListener("pointerup", endPointer); sky.addEventListener("pointercancel", endPointer);
+sky.addEventListener("pointerleave", () => { mapActive = false; hover = -1; hideTip(); requestDraw(); });
+let hintTimer = 0;
+sky.addEventListener("wheel", e => {
+  if (!(mapActive || e.ctrlKey || e.metaKey)) {   // let the page scroll; say how to zoom
+    const h = $("mapHint"); h.textContent = "Click the map first, or hold ⌘ / Ctrl, to zoom with the scroll wheel";
+    h.classList.remove("gone"); clearTimeout(hintTimer); hintTimer = setTimeout(() => h.classList.add("gone"), 1600);
+    return;
+  }
+  e.preventDefault(); hideTip();
+  const [lx, ly] = local(e);
+  zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018)), lx, ly);   // ctrlKey = trackpad pinch
+}, { passive: false });
+sky.addEventListener("dblclick", e => { const [lx, ly] = local(e); flyTo(toWX(lx), toWY(ly), view.k * 2.5, 600); });
+
+function showTip(i, x, y) {
+  const t = $("tip"), r = sel >= 0 && hood.has(i) ? recs.find(r => r.i === i) : null;
+  t.innerHTML = `<b>${esc(D[i][0])}</b>${esc(D[i][1])}<br><span><span style="color:${FAM_COLOR[D[i][9]]}">●</span> ${esc(genreName(i))} · ${D[i][2] || "year unknown"}${r ? ` · ${r.pct}% match` : ""}${mineSet.has(i) ? " · ✦ in my sky" : ""}</span>`;
+  const b = t.getBoundingClientRect();
+  t.style.left = Math.min(innerWidth - b.width - 8, x + 14) + "px"; t.style.top = Math.min(innerHeight - b.height - 8, y + 14) + "px";
+  t.classList.add("show");
+}
+function hideTip() { $("tip").classList.remove("show"); }
+
+$("zin").onclick = () => flyTo(view.cx, view.cy, view.k * 2, 450);
+$("zout").onclick = () => flyTo(view.cx, view.cy, view.k / 2, 450);
+$("zreset").onclick = () => flyTo(0.5, 0.5, 1, 900);
+sky.addEventListener("keydown", e => {   // the keyboard moves the map only while the map has focus
+  const step = 80 / unit();
+  if (e.key === "+" || e.key === "=") zoomAt(1.5);
+  else if (e.key === "-") zoomAt(1 / 1.5);
+  else if (e.key === "ArrowLeft") { view.cx -= step; dirty = true; requestDraw(); }
+  else if (e.key === "ArrowRight") { view.cx += step; dirty = true; requestDraw(); }
+  else if (e.key === "ArrowUp") { view.cy -= step; dirty = true; requestDraw(); }
+  else if (e.key === "ArrowDown") { view.cy += step; dirty = true; requestDraw(); }
+  else if (e.key === "Escape" && sel >= 0) deselect();
+  else return;
+  e.preventDefault();
+});
+addEventListener("keydown", e => { if (e.key === "/" && !e.target.matches("input")) { e.preventDefault(); $("q").focus(); } });
+
+// ------------------------------------------------------------------ search (step 1's entry point)
+const LOWER = D.map(r => (r[0] + " — " + r[1]).toLowerCase());
+let hits = [], active = 0;
+function search(q) {
+  q = q.trim().toLowerCase();
+  hits = [];
+  if (q.length >= 2) {
+    const words = q.split(/\s+/);
+    for (let i = 0; i < N && hits.length < 8; i++) if (words.every(w => LOWER[i].includes(w))) hits.push(i);
+  }
+  active = 0;
+  $("results").innerHTML = hits.length ? hits.map((i, n) => `<button role="option" data-i="${i}" class="${n ? "" : "active"}">
+    <span class="dot" style="color:${FAM_COLOR[D[i][9]]}"></span>
+    <span class="t"><b>${esc(D[i][0])}</b><small>${esc(D[i][1])} · ${D[i][2] || "—"}</small></span></button>`).join("")
+    : q.length >= 2 ? `<div style="padding:8px 10px;color:var(--ink-3);font-size:13px">No star by that name in these ${N.toLocaleString("en-US")} songs.</div>` : "";
+  $("results").classList.toggle("show", q.length >= 2);
+}
+$("q").addEventListener("input", e => search(e.target.value));
+$("q").addEventListener("keydown", e => {
+  const items = [...$("results").querySelectorAll("button")];
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault(); if (!items.length) return;
+    active = (active + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+    items.forEach((b, n) => b.classList.toggle("active", n === active));
+  } else if (e.key === "Enter" && hits.length) choose(hits[active]);
+  else if (e.key === "Escape") e.target.blur();
+});
+$("results").addEventListener("click", e => { const b = e.target.closest("button"); if (b) choose(+b.dataset.i); });
+// a search answers "where does it live?": bring the map into view and fly there
+// artist names link to their page on artists.html when they have one (10+ songs)
+const PROFILED = new Set(window.ARTIST_PROFILES || []);
+function artistLinks(s) {
+  if (PROFILED.has(s)) return `<a href="artists.html?artist=${encodeURIComponent(s)}">${esc(s)}</a>`;
+  return s.split(", ").map(n => PROFILED.has(n) ? `<a href="artists.html?artist=${encodeURIComponent(n)}" title="See ${esc(n)}'s page">${esc(n)}</a>` : esc(n)).join(", ");
+}
+function choose(i) { $("results").classList.remove("show"); $("q").value = ""; $("q").blur(); showMine = false; toMap(() => select(i)); }
+document.addEventListener("click", e => { if (!e.target.closest(".search")) $("results").classList.remove("show"); });
+
+// example starting points (in the hero, and again in step 2's empty state)
+[["Love Never Felt So Good", "michael jackson"], ["Superstition", "stevie wonder"], ["", "cyndi wang"], ["Blinding Lights", "the weeknd"]].forEach(([title, artist]) => {
+  const i = D.findIndex(r => r[1].toLowerCase().includes(artist) && (!title || r[0].startsWith(title)));
+  if (i < 0) return;
+  for (const box of [$("try"), $("try2")]) {
+    const b = document.createElement("button"); b.className = "chip"; b.textContent = short(D[i][0], 24);
+    b.title = `${D[i][0]} — ${D[i][1]}`; b.onclick = () => choose(i); box.appendChild(b);
+  }
+});
+
+// ------------------------------------------------------------------ decades + legend
+const DECADES = [1960, 1970, 1980, 1990, 2000, 2010, 2020];
+let playing = 0;
+function setDecade(d) {
+  decade = d;
+  $("time").querySelectorAll("[data-d]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.d === String(d))));
+  relight();
+}
+$("time").innerHTML = `<button class="play" id="playTime" aria-label="Play through the decades" title="Play through the decades">▶</button><span class="sep"></span>` +
+  `<button data-d="null" aria-pressed="true">All years</button>` + DECADES.map(d => `<button data-d="${d}" aria-pressed="false">${d}s</button>`).join("");
+$("time").addEventListener("click", e => {
+  const b = e.target.closest("[data-d]"); if (!b) return;
+  stopPlay(); setDecade(b.dataset.d === "null" ? null : +b.dataset.d);
+});
+function stopPlay() { clearInterval(playing); playing = 0; $("playTime").textContent = "▶"; }
+$("playTime").onclick = () => {
+  if (playing) return stopPlay();
+  let n = decade === null ? 0 : (DECADES.indexOf(decade) + 1) % DECADES.length;
+  setDecade(DECADES[n]); $("playTime").textContent = "❚❚";
+  playing = setInterval(() => { n++; if (n >= DECADES.length) { stopPlay(); setDecade(null); return; } setDecade(DECADES[n]); }, 1600);
+};
+const famCount = FAMS.map((_, f) => groups[f].reduce((t, a) => t + a.length, 0));
+$("legend").innerHTML = FAMS.map((name, f) => `<button data-f="${f}" aria-pressed="true" aria-label="${esc(name)}" title="${famCount[f].toLocaleString("en-US")} songs · click to dim, alt-click to show only this">
+  <span class="dot" style="color:${FAM_COLOR[f]}"></span>${esc(name)}</button>`).join("");
+$("legend").addEventListener("click", e => {
+  const b = e.target.closest("[data-f]"); if (!b) return;
+  const f = +b.dataset.f;
+  if (e.altKey || e.metaKey) FAMS.forEach((_, g) => famOn[g] = g === f);   // alt/cmd-click: only this family
+  else famOn[f] = !famOn[f];
+  if (!famOn.some(Boolean)) famOn.fill(true);
+  $("legend").querySelectorAll("[data-f]").forEach(x => x.setAttribute("aria-pressed", String(famOn[+x.dataset.f])));
+  relight();
+});
+
+// ------------------------------------------------------------------ steps: show where the reader is
+const STEPS = ["explore", "compare", "mysky"], stepLinks = [...document.querySelectorAll(".steps a[data-step]")];
+let stepRaf = 0;
+function syncSteps() {
+  stepRaf = 0;
+  // the current step is the last section whose top has passed 40% of the screen
+  let idx = 0;
+  STEPS.forEach((id, n) => { if ($(id).getBoundingClientRect().top < innerHeight * 0.4) idx = n; });
+  stepLinks.forEach((a, n) => { a.classList.toggle("current", n === idx); a.classList.toggle("done", n < idx); });
+  const r = mapEl.getBoundingClientRect(), v = r.bottom > 0 && r.top < innerHeight;
+  if (v && !mapVisible) requestDraw();
+  mapVisible = v;
+}
+addEventListener("scroll", () => { if (!stepRaf) stepRaf = requestAnimationFrame(syncSteps); }, { passive: true });
+
+// ------------------------------------------------------------------ go
+new ResizeObserver(resize).observe(mapEl);
+resize(); buildNebula(); syncAddButtons(); renderSky(); syncSteps();
+// arriving from another page with ?song=<Spotify track id> opens that song; otherwise a slow approach
+const askedSong = new URLSearchParams(location.search).get("song"), askedIdx = askedSong ? D.findIndex(r => r[11] === askedSong) : -1;
+if (askedIdx >= 0) { view.k = 1; setTimeout(() => toMap(() => select(askedIdx)), 200); }
+else { view.k = 0.75; flyTo(0.5, 0.5, 1, 1800); }
+</script>
+</body>
+</html>
